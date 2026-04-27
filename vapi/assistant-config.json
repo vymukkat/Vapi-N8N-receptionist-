@@ -20,7 +20,6 @@
           "parameters": {
             "type": "object",
             "required": [
-              "caller_phone",
               "name",
               "business_name",
               "trade",
@@ -90,7 +89,6 @@
             "required": [
               "lead_id",
               "slot_iso",
-              "caller_phone",
               "name",
               "business_name"
             ],
