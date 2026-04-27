@@ -85,15 +85,20 @@ These are explicitly v2+ scope.
                     │  Trigger (SSE)       │
                     └──────────┬───────────┘
                                │
-              ┌────────────┬───┴────┬─────────────┐
-              ▼            ▼        ▼             ▼
-        log_lead   check_avail   book_meeting   end_of_call_report
-              │            │        │             │
-              ▼            ▼        ▼             ▼
-         Google      Google      Google +        Google Sheet
-          Sheet     Calendar    Calendar +       (call log)
-        (leads)    (read-only)   MobileMessage SMS
-                                + Sheet update
+       ┌─────────┬─────────┬───┴────┬─────────────┐
+       ▼         ▼         ▼        ▼             ▼
+  log_lead   check_avail   book_meeting   transfer_to_vyas   end_of_call_report
+  (+repeat   (sheet+cal)   (cal+SMS)     (Vapi-internal     (server webhook)
+   detect)                                native, no n8n)
+       │         │           │                              │
+       ▼         ▼           ▼                              ▼
+   Google     Google       Google +                    Google Sheet
+    Sheet     Calendar    Calendar +                    (call log)
+   (leads)   (read-only)  MobileMessage SMS
+                          + Sheet update
+
+  PLUS: reminder_sms (cron, every 15 min)
+   ↳ reads Google Calendar → sends T-2h SMS reminders → updates sheet
 ```
 
 ### Components
@@ -244,10 +249,13 @@ The full prompt lives in Vapi config. Outline:
 - `suburb`
 
 **Logic:**
-1. Generate `lead_id` as `LEAD-` + (sheet row count + 1) zero-padded to 3 digits (e.g. `LEAD-042`)
-2. Append row to `leads` sheet with timestamp
-3. Status = "new"
-4. Return `{success: true, lead_id}`
+1. Normalise `caller_phone` to E.164 format (e.g. `0412345678` → `+61412345678`)
+2. **Repeat-caller check:** Look up `caller_phone` in `leads` sheet
+3. If found: return `{success: true, lead_id: <existing>, repeat: true, prior_status: <status>}` (skip append)
+4. If new caller:
+   - Generate `lead_id` as `LEAD-` + (sheet row count + 1) zero-padded to 3 digits (e.g. `LEAD-042`)
+   - Append row to `leads` sheet with timestamp, status = "new"
+   - Return `{success: true, lead_id, repeat: false}`
 
 **Sheet columns:** `lead_id, timestamp, caller_phone, name, business_name, trade, suburb, status, notes`
 
@@ -285,12 +293,13 @@ The full prompt lives in Vapi config. Outline:
 **Note:** n8n formats `slot_iso` to `slot_human` (e.g. "Tuesday April 28 at 2:00pm AEST") via a Function node before SMS templates use it. Vapi only passes ISO format; humanization is backend-side for consistency.
 
 **Logic (n8n nodes in sequence):**
-1. **Google Calendar — Create Event**
+1. **Concurrent slot race guard** — re-check Google Calendar for events overlapping the requested `slot_iso`. If any found, return `{success: false, reason: "slot_taken"}` so Maya can offer different slots.
+2. **Google Calendar — Create Event**
    - Title: `CallCover demo — {{name}} ({{business_name}})`
    - Description: lead_id, business, trade, suburb
    - Add Google Meet link
    - Invite Vyas's email
-2. **Google Sheets — Update Row** (`leads` sheet)
+3. **Google Sheets — Update Row** (`leads` sheet)
    - Set status = "booked"
    - Set booking_slot = slot_iso
    - Set calendar_event_id
@@ -302,7 +311,44 @@ The full prompt lives in Vapi config. Outline:
 
 ---
 
-### 6.4 `end_of_call_report`
+### 6.4 `transfer_to_vyas` (Vapi-internal, no n8n needed)
+
+**Purpose:** Warm-transfer the call to Vyas's mobile when the caller asks to speak to a human.
+
+**Implementation:** Vapi's native `transferCall` tool type. No n8n workflow. Configured directly in the assistant's `tools` array.
+
+**Behaviour:**
+- Maya calls the tool → Vapi rings Vyas's mobile
+- If answered within 20s: caller is bridged
+- If not answered: returns `transfer_failed: true` so Maya can fall back to "I'll have him call you back"
+
+**Cost:** Standard Vapi telephony rate for the second leg + standard outbound call to Vyas.
+
+---
+
+### 6.5 `reminder_sms` (cron, NOT exposed via MCP)
+
+**Purpose:** Send T-2h SMS reminder to callers who booked a demo. Cuts no-show rates 25-40%.
+
+**Trigger:** n8n Schedule Trigger, every 15 minutes, 24/7.
+
+**Logic:**
+1. Read upcoming Google Calendar events from now to now + 2h15m
+2. For each event with title prefix "CallCover demo":
+   - Parse `caller_phone` from event description
+   - Check `leads` sheet — if `reminder_sent` flag already true, skip
+   - Send SMS via MobileMessage:
+     > "Reminder: your CallCover demo with Vyas is at {{slot_human}} (about 2 hours from now). Reply C to confirm or R to reschedule (we'll sort it)."
+   - Mark `reminder_sent: true` in the leads sheet
+3. Log a row to `call_log` sheet for visibility (`outcome: REMINDER_SENT`)
+
+**Failure mode:** If MobileMessage SMS fails, log error but don't retry within same window — the next 15-min run will pick it up.
+
+**Sheet additions:** Add `reminder_sent` column to `leads` tab.
+
+---
+
+### 6.6 `end_of_call_report`
 
 **Purpose:** Receive Vapi's end-of-call webhook, write to call log.
 
@@ -315,7 +361,7 @@ The full prompt lives in Vapi config. Outline:
 
 **Sheet columns:** `call_id, timestamp, caller_phone, duration_sec, summary, outcome, lead_id, transcript_url`
 
-**Outcome values:** `BOOKED | LEAD-ONLY | HANGUP | NOT-FIT`
+**Outcome values:** `BOOKED | LEAD-ONLY | HANGUP | NOT-FIT | TRANSFERRED`
 
 (Configured in Vapi's Analysis section to auto-extract `outcome` AND `lead_id` from transcript via structured data. Vapi structured-data schema: `{outcome: enum, lead_id: string}`.)
 
@@ -338,9 +384,10 @@ The full prompt lives in Vapi config. Outline:
 | business_name | string | |
 | trade | string | plumber / sparkie / HVAC / other |
 | suburb | string | |
-| status | enum | new / booked / not-fit / hangup |
+| status | enum | new / booked / not-fit / hangup / transferred |
 | booking_slot | datetime | populated by `book_meeting` |
 | calendar_event_id | string | populated by `book_meeting` |
+| reminder_sent | bool | set true by `reminder_sms` cron |
 | notes | string | freeform from end-of-call summary |
 
 **Tab 2: `call_log`**

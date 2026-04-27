@@ -100,6 +100,12 @@ Under 1 second after the first ring. No hold music, no menu, just answers and st
 ### "What if I want to cancel?"
 No lock-in. Cancel any week, prorated. We'll port your number out or hand it back to you.
 
+### "Where is my data stored? Is it in Australia?"
+Call recordings and transcripts are processed on US infrastructure (Vapi, Google Cloud). Lead data is in your Google Sheet. We comply with the Australian Privacy Principles and recordings are deleted on request. AU-hosted data residency is on our roadmap for our enterprise tier — let Vyas know during the demo if it's a hard requirement and we'll talk through options.
+
+### "Can my customers reply to your SMS?"
+SMS comes from a shared sender number, so direct replies route to our system. We forward any non-trivial replies to you within an hour. For our Pro tier we can register your business name as the sender ID — talk to Vyas if you want this.
+
 ---
 
 ## What trades we cover

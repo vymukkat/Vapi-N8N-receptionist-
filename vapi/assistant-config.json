@@ -15,6 +15,7 @@
       {
         "type": "mcp",
         "name": "n8n",
+        "async": false,
         "server": {
           "url": "PLACEHOLDER_MCP_URL",
           "headers": {
@@ -24,7 +25,23 @@
         "transport": "sse"
       },
       {
-        "type": "endCall"
+        "type": "transferCall",
+        "async": false,
+        "destinations": [
+          {
+            "type": "number",
+            "number": "PLACEHOLDER_VYAS_MOBILE",
+            "message": "Connecting you to Vyas now."
+          }
+        ],
+        "function": {
+          "name": "transfer_to_vyas",
+          "description": "Transfer the call to Vyas's mobile when the caller explicitly asks to speak to a person, sounds frustrated, or requests a manager. The call rings Vyas's mobile; if he doesn't pick up within 20 seconds it returns transfer_failed."
+        }
+      },
+      {
+        "type": "endCall",
+        "async": false
       }
     ],
     "knowledgeBase": {
@@ -35,34 +52,75 @@
   "voice": {
     "provider": "11labs",
     "voiceId": "PLACEHOLDER_VOICE_ID",
-    "model": "eleven_turbo_v2_5",
+    "model": "eleven_flash_v2_5",
     "stability": 0.5,
     "similarityBoost": 0.75,
     "style": 0.3,
-    "speed": 1.05
+    "speed": 1.05,
+    "fillerInjectionEnabled": false
   },
   "transcriber": {
     "provider": "deepgram",
     "model": "nova-2",
-    "language": "en-AU"
+    "language": "en-AU",
+    "endpointing": 800,
+    "keyterms": [
+      "CallCover",
+      "Maya",
+      "Vyas",
+      "ServiceM8",
+      "Tradify",
+      "AroFlo",
+      "sparkie",
+      "callout",
+      "after-hours",
+      "Parramatta",
+      "Cronulla",
+      "Footscray",
+      "Werribee",
+      "Newtown",
+      "Marrickville"
+    ]
   },
-  "firstMessage": "Hi, this is Maya from CallCover — quick heads up, I'm an AI receptionist. You called about our service for tradies. Can I grab your name?",
+  "voicemailDetection": {
+    "provider": "vapi",
+    "backoffPlan": {
+      "startAtSeconds": 5,
+      "frequencySeconds": 5,
+      "maxRetries": 3
+    },
+    "beepMaxAwaitSeconds": 10
+  },
+  "voicemailMessage": "Hi, this is Maya from CallCover. Looks like I've reached your voicemail — happy to chat anytime, just give us a call back.",
+  "firstMessage": "Hi, this is Maya from CallCover — quick heads up, I'm an AI receptionist and this call is recorded for quality. You called about our service for tradies. Can I grab your name?",
   "endCallMessage": "Thanks for calling CallCover. Talk soon.",
   "endCallPhrases": ["bye", "goodbye", "thanks see you"],
   "serverUrl": "PLACEHOLDER_END_OF_CALL_WEBHOOK_URL",
   "serverMessages": ["end-of-call-report"],
   "analysisPlan": {
-    "summaryPrompt": "Summarise the call in 2-3 sentences. Focus on what the caller asked for and what was agreed.",
-    "structuredDataPrompt": "Extract: outcome (one of: BOOKED, LEAD-ONLY, HANGUP, NOT-FIT) and lead_id (the LEAD-XXX returned by log_lead during the call, or empty string if none).",
+    "summaryPrompt": "Summarise the call in 2-3 sentences. Focus on what the caller asked for and what was agreed. Note if a transfer was attempted.",
+    "structuredDataPrompt": "Extract: outcome (one of: BOOKED, LEAD-ONLY, HANGUP, NOT-FIT, TRANSFERRED) and lead_id (the LEAD-XXX returned by log_lead during the call, or empty string if none).",
     "structuredDataSchema": {
       "type": "object",
       "properties": {
-        "outcome": { "type": "string", "enum": ["BOOKED", "LEAD-ONLY", "HANGUP", "NOT-FIT"] },
+        "outcome": { "type": "string", "enum": ["BOOKED", "LEAD-ONLY", "HANGUP", "NOT-FIT", "TRANSFERRED"] },
         "lead_id": { "type": "string" }
       },
       "required": ["outcome", "lead_id"]
     }
   },
+  "startSpeakingPlan": {
+    "waitSeconds": 0.4,
+    "smartEndpointingPlan": {
+      "provider": "livekit"
+    }
+  },
+  "stopSpeakingPlan": {
+    "numWords": 2,
+    "voiceSeconds": 0.5,
+    "backoffSeconds": 1
+  },
   "silenceTimeoutSeconds": 30,
-  "maxDurationSeconds": 600
+  "maxDurationSeconds": 600,
+  "backgroundDenoisingEnabled": true
 }

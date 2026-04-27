@@ -1111,6 +1111,91 @@ git commit -m "feat: add end_of_call_report workflow + test"
 
 ---
 
+### Task 2.9b: Build n8n workflow — `reminder_sms` (cron)
+
+**Files:**
+- Create: `n8n-workflows/05-reminder-sms.json`
+
+- [ ] **Step 1: Success criterion**
+
+A scheduled workflow runs every 15 min, finds CallCover demo events scheduled in ~2 hours, and sends the caller an SMS reminder.
+
+- [ ] **Step 2: Build the workflow**
+
+**Node 1: Schedule Trigger**
+- Mode: Every 15 minutes
+
+**Node 2: Function — Calculate window**
+```javascript
+const now = new Date();
+const fromTime = new Date(now.getTime() + 1 * 60 * 60 * 1000 + 45 * 60 * 1000); // +1h45m
+const toTime = new Date(now.getTime() + 2 * 60 * 60 * 1000 + 15 * 60 * 1000);   // +2h15m
+return [{ json: { from_iso: fromTime.toISOString(), to_iso: toTime.toISOString() } }];
+```
+
+**Node 3: Google Calendar — Get Many Events**
+- Time Min: `{{ $json.from_iso }}`
+- Time Max: `{{ $json.to_iso }}`
+- Single events: true
+
+**Node 4: Filter — only CallCover demo events**
+- Condition: event summary starts with "CallCover demo"
+
+**Node 5: Google Sheets — Read leads**
+- Read all rows; we'll match on calendar_event_id
+
+**Node 6: Function — Match + decide who needs reminder**
+```javascript
+const events = $('Google Calendar').all().map(i => i.json);
+const leads = $('Google Sheets').all().map(i => i.json);
+const tasks = [];
+for (const ev of events) {
+  const lead = leads.find(l => l.calendar_event_id === ev.id);
+  if (!lead) continue;
+  if (lead.reminder_sent === 'TRUE' || lead.reminder_sent === true) continue;
+  tasks.push({
+    lead_id: lead.lead_id,
+    caller_phone: lead.caller_phone,
+    name: lead.name,
+    slot_iso: ev.start.dateTime,
+    slot_human: new Intl.DateTimeFormat('en-AU', {
+      weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit',
+      timeZone:'Australia/Sydney'
+    }).format(new Date(ev.start.dateTime)) + ' AEST'
+  });
+}
+return tasks.map(t => ({ json: t }));
+```
+
+**Node 7: HTTP Request — Send reminder SMS via MobileMessage**
+- Loop: per item from previous node
+- POST `https://api.mobilemessage.com.au/v1/messages` with Basic Auth (MobileMessage cred)
+- Body:
+```json
+{
+  "messages": [{
+    "to": "={{ $json.caller_phone }}",
+    "message": "=Reminder: your CallCover demo with Vyas is at {{ $json.slot_human }} (about 2 hours from now). Reply C to confirm, R to reschedule.",
+    "sender": "61485900155"
+  }]
+}
+```
+
+**Node 8: Google Sheets — Update Row**
+- Match: `lead_id` = `{{ $json.lead_id }}`
+- Set `reminder_sent` = TRUE
+
+- [ ] **Step 3: Activate, export, manual test**
+
+To verify: book a demo for ~2h from now, wait for the cron to fire, confirm SMS arrives + sheet flag flips.
+
+```bash
+git add n8n-workflows/05-reminder-sms.json
+git commit -m "feat: add reminder_sms cron workflow"
+```
+
+---
+
 ### Task 2.10: Set up MCP Server Trigger
 
 **Files:**
@@ -1118,7 +1203,7 @@ git commit -m "feat: add end_of_call_report workflow + test"
 
 - [ ] **Step 1: Success criterion**
 
-A single MCP Server Trigger node exposes the 4 sub-workflows as tools. Vapi will connect to its production URL via SSE.
+A single MCP Server Trigger node exposes 3 sub-workflows as tools (log_lead, check_availability, book_meeting). Vapi will connect to its production URL via SSE. The `reminder_sms` workflow runs on its own cron and is NOT exposed via MCP. The `transfer_to_vyas` is Vapi-native (not in n8n). The `end_of_call_report` workflow is invoked via Vapi's server webhook (not MCP).
 
 - [ ] **Step 2: Build it**
 
