@@ -286,6 +286,144 @@ def workflow_log_lead(env: dict) -> dict:
         }
     }
 
+def workflow_check_availability(env: dict) -> dict:
+    """Generate candidate 20-min slots Mon-Fri 9-5 AEST, filter against
+    calendar events, return up to 5 open slots."""
+    return {
+        "nodes": [
+            {
+                "parameters": {
+                    "httpMethod": "POST",
+                    "path": "check-availability",
+                    "responseMode": "responseNode",
+                    "options": {}
+                },
+                "id": "node-webhook",
+                "name": "Webhook",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2,
+                "position": [240, 300],
+                "webhookId": "check-availability"
+            },
+            {
+                "parameters": {
+                    "jsCode": (
+                        "const body = $input.first().json.body || {};\n"
+                        "const fromDate = body.from_date ? new Date(body.from_date) : new Date(Date.now() + 86400000);\n"
+                        "fromDate.setUTCHours(0, 0, 0, 0);\n"
+                        "const daysAhead = Math.min(body.days_ahead || 14, 30);\n"
+                        "const slots = [];\n"
+                        "for (let d = 0; d < daysAhead; d++) {\n"
+                        "  const day = new Date(fromDate);\n"
+                        "  day.setUTCDate(day.getUTCDate() + d);\n"
+                        "  // We want AEST weekday (UTC+10, no DST consideration for this MVP).\n"
+                        "  // Compute AEST date for the day's UTC midnight + 10h.\n"
+                        "  const aestDate = new Date(day.getTime() + 10 * 3600 * 1000);\n"
+                        "  const dow = aestDate.getUTCDay();\n"
+                        "  if (dow === 0 || dow === 6) continue;  // skip weekends\n"
+                        "  // Generate 20-min slots between 09:00 and 17:00 AEST\n"
+                        "  for (let hour = 9; hour < 17; hour++) {\n"
+                        "    for (let min = 0; min < 60; min += 20) {\n"
+                        "      // AEST hour H = UTC hour H-10\n"
+                        "      const slotStart = new Date(day);\n"
+                        "      slotStart.setUTCHours(hour - 10, min, 0, 0);\n"
+                        "      // Skip slots in the past\n"
+                        "      if (slotStart.getTime() < Date.now()) continue;\n"
+                        "      const slotEnd = new Date(slotStart.getTime() + 20 * 60000);\n"
+                        "      slots.push({ start_iso: slotStart.toISOString(), end_iso: slotEnd.toISOString() });\n"
+                        "    }\n"
+                        "  }\n"
+                        "}\n"
+                        "// Compute window for calendar query\n"
+                        "const queryFrom = slots.length ? slots[0].start_iso : new Date().toISOString();\n"
+                        "const queryTo = slots.length ? slots[slots.length - 1].end_iso : new Date(Date.now() + 30 * 86400000).toISOString();\n"
+                        "return [{ json: { slots, queryFrom, queryTo } }];"
+                    )
+                },
+                "id": "node-gen-slots",
+                "name": "Generate slots",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [460, 300]
+            },
+            {
+                "parameters": {
+                    "operation": "getAll",
+                    "calendar": {"__rl": True, "value": "primary", "mode": "list", "cachedResultName": "primary"},
+                    "returnAll": True,
+                    "options": {
+                        "timeMin": "={{ $json.queryFrom }}",
+                        "timeMax": "={{ $json.queryTo }}",
+                        "singleEvents": True
+                    }
+                },
+                "id": "node-cal-events",
+                "name": "Get calendar events",
+                "type": "n8n-nodes-base.googleCalendar",
+                "typeVersion": 1.3,
+                "position": [680, 300],
+                "alwaysOutputData": True,
+                "credentials": {
+                    "googleCalendarOAuth2Api": {
+                        "id": env["N8N_CRED_GOOGLE_CALENDAR"],
+                        "name": "Google Calendar account"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "jsCode": (
+                        "const slotsCtx = $('Generate slots').first().json;\n"
+                        "const slots = slotsCtx.slots || [];\n"
+                        "const events = $input.all().map(i => i.json).filter(e => e && (e.start || e.id));\n\n"
+                        "function fmt(iso) {\n"
+                        "  const d = new Date(iso);\n"
+                        "  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n"
+                        "  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n"
+                        "}\n\n"
+                        "const free = slots.filter(s => {\n"
+                        "  const sStart = new Date(s.start_iso).getTime();\n"
+                        "  const sEnd = new Date(s.end_iso).getTime();\n"
+                        "  return !events.some(e => {\n"
+                        "    const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || e.start_dateTime || null;\n"
+                        "    const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || e.end_dateTime || null;\n"
+                        "    if (!eStartIso || !eEndIso) return false;\n"
+                        "    const eStart = new Date(eStartIso).getTime();\n"
+                        "    const eEnd = new Date(eEndIso).getTime();\n"
+                        "    return eStart < sEnd && eEnd > sStart;\n"
+                        "  });\n"
+                        "}).slice(0, 5);\n\n"
+                        "return [{ json: { slots: free.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) })) } }];"
+                    )
+                },
+                "id": "node-filter",
+                "name": "Filter free slots",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [900, 300]
+            },
+            {
+                "parameters": {
+                    "respondWith": "json",
+                    "responseBody": "={{ $json }}",
+                    "options": {}
+                },
+                "id": "node-respond",
+                "name": "Respond",
+                "type": "n8n-nodes-base.respondToWebhook",
+                "typeVersion": 1.1,
+                "position": [1120, 300]
+            }
+        ],
+        "connections": {
+            "Webhook": {"main": [[{"node": "Generate slots", "type": "main", "index": 0}]]},
+            "Generate slots": {"main": [[{"node": "Get calendar events", "type": "main", "index": 0}]]},
+            "Get calendar events": {"main": [[{"node": "Filter free slots", "type": "main", "index": 0}]]},
+            "Filter free slots": {"main": [[{"node": "Respond", "type": "main", "index": 0}]]}
+        }
+    }
+
+
 # ---------- main ----------
 def main():
     env = load_env()
@@ -293,6 +431,7 @@ def main():
 
     builders = {
         "log_lead": (workflow_log_lead, "N8N_WF_LOG_LEAD", "01-log-lead.json"),
+        "check_availability": (workflow_check_availability, "N8N_WF_CHECK_AVAILABILITY", "02-check-availability.json"),
     }
 
     if target != "all" and target not in builders:
