@@ -22,16 +22,20 @@ source .env
 WEBHOOK_URL="${N8N_BASE_URL}/webhook/end-of-call-report"
 
 # Substitute placeholders into the deploy config
+N8N_BASE="${N8N_BASE_URL%/}"
+
 jq --arg prompt "$(cat prompts/maya-system-prompt-v1.md)" \
-   --arg mcp "$N8N_MCP_PRODUCTION_URL" \
-   --arg apikey "$N8N_API_KEY" \
+   --arg log_lead "$N8N_BASE/webhook/log-lead" \
+   --arg check_avail "$N8N_BASE/webhook/check-availability" \
+   --arg book "$N8N_BASE/webhook/book-meeting" \
    --arg voice "$VAPI_VOICE_ID" \
    --arg webhook "$WEBHOOK_URL" \
    --arg mobile "$VYAS_MOBILE" \
    '.model.messages[0].content = $prompt
-   | .model.tools[0].server.url = $mcp
-   | .model.tools[0].server.headers.Authorization = ("Bearer " + $apikey)
-   | .model.tools[1].destinations[0].number = $mobile
+   | (.model.tools[] | select(.function.name == "log_lead") | .server.url) = $log_lead
+   | (.model.tools[] | select(.function.name == "check_availability") | .server.url) = $check_avail
+   | (.model.tools[] | select(.function.name == "book_meeting") | .server.url) = $book
+   | (.model.tools[] | select(.type == "transferCall") | .destinations[0].number) = $mobile
    | del(.model.knowledgeBase)
    | .voice.voiceId = $voice
    | .serverUrl = $webhook' \
