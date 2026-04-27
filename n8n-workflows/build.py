@@ -424,6 +424,314 @@ def workflow_check_availability(env: dict) -> dict:
     }
 
 
+def workflow_book_meeting(env: dict) -> dict:
+    """Concurrent-slot guard → create calendar event → update leads sheet → 2 SMS → respond."""
+    return {
+        "nodes": [
+            {
+                "parameters": {
+                    "httpMethod": "POST",
+                    "path": "book-meeting",
+                    "responseMode": "responseNode",
+                    "options": {}
+                },
+                "id": "node-webhook",
+                "name": "Webhook",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2,
+                "position": [240, 300],
+                "webhookId": "book-meeting"
+            },
+            {
+                "parameters": {
+                    "jsCode": (
+                        "const body = $input.first().json.body || {};\n"
+                        "const slotIso = body.slot_iso;\n"
+                        "if (!slotIso || !body.lead_id || !body.caller_phone) {\n"
+                        "  throw new Error('Missing required fields: slot_iso, lead_id, caller_phone');\n"
+                        "}\n"
+                        "const slotEnd = new Date(new Date(slotIso).getTime() + 20 * 60000).toISOString();\n"
+                        "function normPhone(p) {\n"
+                        "  if (p === null || p === undefined) return '';\n"
+                        "  let s = String(p).replace(/[^0-9+]/g, '');\n"
+                        "  if (s.startsWith('+')) return s;\n"
+                        "  if (s.startsWith('61')) return '+' + s;\n"
+                        "  if (s.startsWith('0')) return '+61' + s.slice(1);\n"
+                        "  return '+' + s;\n"
+                        "}\n"
+                        "const phone = normPhone(body.caller_phone);\n"
+                        "const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n"
+                        "const slotHuman = new Intl.DateTimeFormat('en-AU', opts).format(new Date(slotIso)) + ' AEST';\n"
+                        "return [{ json: {\n"
+                        "  lead_id: body.lead_id,\n"
+                        "  slot_iso: slotIso,\n"
+                        "  slot_end_iso: slotEnd,\n"
+                        "  slot_human: slotHuman,\n"
+                        "  caller_phone: phone,\n"
+                        "  name: body.name || '',\n"
+                        "  business_name: body.business_name || '',\n"
+                        "  trade: body.trade || '',\n"
+                        "  suburb: body.suburb || ''\n"
+                        "}}];"
+                    )
+                },
+                "id": "node-prep",
+                "name": "Prep + format",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [460, 300]
+            },
+            {
+                "parameters": {
+                    "operation": "getAll",
+                    "calendar": {"__rl": True, "value": "primary", "mode": "list", "cachedResultName": "primary"},
+                    "returnAll": True,
+                    "options": {
+                        "timeMin": "={{ $json.slot_iso }}",
+                        "timeMax": "={{ $json.slot_end_iso }}",
+                        "singleEvents": True
+                    }
+                },
+                "id": "node-race-check",
+                "name": "Slot race guard",
+                "type": "n8n-nodes-base.googleCalendar",
+                "typeVersion": 1.3,
+                "position": [680, 300],
+                "alwaysOutputData": True,
+                "credentials": {
+                    "googleCalendarOAuth2Api": {
+                        "id": env["N8N_CRED_GOOGLE_CALENDAR"],
+                        "name": "Google Calendar account"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "jsCode": (
+                        "const ctx = $('Prep + format').first().json;\n"
+                        "const events = $input.all().map(i => i.json).filter(e => e && e.id);\n"
+                        "const slotStart = new Date(ctx.slot_iso).getTime();\n"
+                        "const slotEnd = new Date(ctx.slot_end_iso).getTime();\n"
+                        "// Strict overlap check at JS level — Calendar node's timeMin/timeMax\n"
+                        "// can over-return; we filter precisely here.\n"
+                        "const conflicts = events.filter(e => {\n"
+                        "  const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || null;\n"
+                        "  const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || null;\n"
+                        "  if (!eStartIso || !eEndIso) return false;\n"
+                        "  const eStart = new Date(eStartIso).getTime();\n"
+                        "  const eEnd = new Date(eEndIso).getTime();\n"
+                        "  return eStart < slotEnd && eEnd > slotStart;\n"
+                        "});\n"
+                        "return [{ json: { ...ctx, slot_taken: conflicts.length > 0 } }];"
+                    )
+                },
+                "id": "node-eval",
+                "name": "Evaluate conflicts",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [900, 300]
+            },
+            {
+                "parameters": {
+                    "conditions": {
+                        "options": {"caseSensitive": True, "typeValidation": "strict"},
+                        "conditions": [{
+                            "leftValue": "={{ $json.slot_taken }}",
+                            "rightValue": False,
+                            "operator": {"type": "boolean", "operation": "equals"}
+                        }],
+                        "combinator": "and"
+                    },
+                    "options": {}
+                },
+                "id": "node-if-clear",
+                "name": "Slot clear?",
+                "type": "n8n-nodes-base.if",
+                "typeVersion": 2,
+                "position": [1120, 300]
+            },
+            {
+                "parameters": {
+                    "operation": "create",
+                    "calendar": {"__rl": True, "value": "primary", "mode": "list", "cachedResultName": "primary"},
+                    "start": "={{ $json.slot_iso }}",
+                    "end": "={{ $json.slot_end_iso }}",
+                    "additionalFields": {
+                        "summary": "=CallCover demo — {{ $json.name }} ({{ $json.business_name }})",
+                        "description": "=Lead ID: {{ $json.lead_id }}\nTrade: {{ $json.trade }}\nSuburb: {{ $json.suburb }}\nCaller mobile: {{ $json.caller_phone }}",
+                        "conferenceDataUi": {
+                            "conferenceDataValues": {
+                                "createRequest": True,
+                                "conferenceType": "hangoutsMeet"
+                            }
+                        }
+                    }
+                },
+                "id": "node-create-event",
+                "name": "Create calendar event",
+                "type": "n8n-nodes-base.googleCalendar",
+                "typeVersion": 1.3,
+                "position": [1340, 200],
+                "credentials": {
+                    "googleCalendarOAuth2Api": {
+                        "id": env["N8N_CRED_GOOGLE_CALENDAR"],
+                        "name": "Google Calendar account"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "operation": "appendOrUpdate",
+                    "documentId": {"__rl": True, "value": env["GOOGLE_SHEET_ID"], "mode": "id"},
+                    "sheetName": {"__rl": True, "value": "leads", "mode": "name"},
+                    "columns": {
+                        "mappingMode": "defineBelow",
+                        "value": {
+                            "lead_id": "={{ $('Prep + format').first().json.lead_id }}",
+                            "status": "booked",
+                            "booking_slot": "={{ $('Prep + format').first().json.slot_iso }}",
+                            "calendar_event_id": "={{ $json.id }}"
+                        },
+                        "matchingColumns": ["lead_id"],
+                        "schema": [
+                            {"id": "lead_id", "displayName": "lead_id", "required": False, "defaultMatch": True, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "timestamp", "displayName": "timestamp", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "caller_phone", "displayName": "caller_phone", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "name", "displayName": "name", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "business_name", "displayName": "business_name", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "trade", "displayName": "trade", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "suburb", "displayName": "suburb", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "status", "displayName": "status", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "booking_slot", "displayName": "booking_slot", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "calendar_event_id", "displayName": "calendar_event_id", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "reminder_sent", "displayName": "reminder_sent", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "notes", "displayName": "notes", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True}
+                        ],
+                        "attemptToConvertTypes": False,
+                        "convertFieldsToString": False
+                    },
+                    "options": {}
+                },
+                "id": "node-update-sheet",
+                "name": "Update leads sheet",
+                "type": "n8n-nodes-base.googleSheets",
+                "typeVersion": 4.5,
+                "position": [1560, 200],
+                "credentials": {
+                    "googleSheetsOAuth2Api": {
+                        "id": env["N8N_CRED_GOOGLE_SHEETS"],
+                        "name": "Google Sheets account"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "method": "POST",
+                    "url": "https://api.mobilemessage.com.au/v1/messages",
+                    "authentication": "genericCredentialType",
+                    "genericAuthType": "httpBasicAuth",
+                    "sendHeaders": True,
+                    "headerParameters": {"parameters": [{"name": "Content-Type", "value": "application/json"}]},
+                    "sendBody": True,
+                    "specifyBody": "json",
+                    "jsonBody": (
+                        "={\n"
+                        "  \"messages\": [{\n"
+                        "    \"to\": \"{{ $('Prep + format').first().json.caller_phone }}\",\n"
+                        "    \"message\": \"Hi {{ $('Prep + format').first().json.name }}, your CallCover demo is booked for {{ $('Prep + format').first().json.slot_human }}. Vyas will call this number then. Reply CANCEL or email vyas@callcover.com.au to reschedule.\",\n"
+                        "    \"sender\": \"" + env["MOBILEMESSAGE_SENDER"] + "\"\n"
+                        "  }]\n"
+                        "}"
+                    ),
+                    "options": {}
+                },
+                "id": "node-sms-caller",
+                "name": "SMS caller",
+                "type": "n8n-nodes-base.httpRequest",
+                "typeVersion": 4.2,
+                "position": [1780, 200],
+                "credentials": {
+                    "httpBasicAuth": {
+                        "id": env["N8N_CRED_MOBILEMESSAGE"],
+                        "name": "MobileMessage"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "method": "POST",
+                    "url": "https://api.mobilemessage.com.au/v1/messages",
+                    "authentication": "genericCredentialType",
+                    "genericAuthType": "httpBasicAuth",
+                    "sendHeaders": True,
+                    "headerParameters": {"parameters": [{"name": "Content-Type", "value": "application/json"}]},
+                    "sendBody": True,
+                    "specifyBody": "json",
+                    "jsonBody": (
+                        "={\n"
+                        "  \"messages\": [{\n"
+                        "    \"to\": \"" + env["VYAS_MOBILE"] + "\",\n"
+                        "    \"message\": \"NEW BOOKING: {{ $('Prep + format').first().json.name }} ({{ $('Prep + format').first().json.trade }}, {{ $('Prep + format').first().json.business_name }}, {{ $('Prep + format').first().json.suburb }}). {{ $('Prep + format').first().json.slot_human }}. Mobile: {{ $('Prep + format').first().json.caller_phone }}.\",\n"
+                        "    \"sender\": \"" + env["MOBILEMESSAGE_SENDER"] + "\"\n"
+                        "  }]\n"
+                        "}"
+                    ),
+                    "options": {}
+                },
+                "id": "node-sms-vyas",
+                "name": "SMS Vyas",
+                "type": "n8n-nodes-base.httpRequest",
+                "typeVersion": 4.2,
+                "position": [2000, 200],
+                "credentials": {
+                    "httpBasicAuth": {
+                        "id": env["N8N_CRED_MOBILEMESSAGE"],
+                        "name": "MobileMessage"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "respondWith": "json",
+                    "responseBody": "={{ { success: true, calendar_event_id: $('Create calendar event').first().json.id } }}",
+                    "options": {}
+                },
+                "id": "node-respond-success",
+                "name": "Respond success",
+                "type": "n8n-nodes-base.respondToWebhook",
+                "typeVersion": 1.1,
+                "position": [2220, 200]
+            },
+            {
+                "parameters": {
+                    "respondWith": "json",
+                    "responseBody": "={{ { success: false, reason: 'slot_taken' } }}",
+                    "options": {}
+                },
+                "id": "node-respond-taken",
+                "name": "Respond slot taken",
+                "type": "n8n-nodes-base.respondToWebhook",
+                "typeVersion": 1.1,
+                "position": [1340, 420]
+            }
+        ],
+        "connections": {
+            "Webhook": {"main": [[{"node": "Prep + format", "type": "main", "index": 0}]]},
+            "Prep + format": {"main": [[{"node": "Slot race guard", "type": "main", "index": 0}]]},
+            "Slot race guard": {"main": [[{"node": "Evaluate conflicts", "type": "main", "index": 0}]]},
+            "Evaluate conflicts": {"main": [[{"node": "Slot clear?", "type": "main", "index": 0}]]},
+            "Slot clear?": {"main": [
+                [{"node": "Create calendar event", "type": "main", "index": 0}],
+                [{"node": "Respond slot taken", "type": "main", "index": 0}]
+            ]},
+            "Create calendar event": {"main": [[{"node": "Update leads sheet", "type": "main", "index": 0}]]},
+            "Update leads sheet": {"main": [[{"node": "SMS caller", "type": "main", "index": 0}]]},
+            "SMS caller": {"main": [[{"node": "SMS Vyas", "type": "main", "index": 0}]]},
+            "SMS Vyas": {"main": [[{"node": "Respond success", "type": "main", "index": 0}]]}
+        }
+    }
+
+
 # ---------- main ----------
 def main():
     env = load_env()
@@ -432,6 +740,7 @@ def main():
     builders = {
         "log_lead": (workflow_log_lead, "N8N_WF_LOG_LEAD", "01-log-lead.json"),
         "check_availability": (workflow_check_availability, "N8N_WF_CHECK_AVAILABILITY", "02-check-availability.json"),
+        "book_meeting": (workflow_book_meeting, "N8N_WF_BOOK_MEETING", "03-book-meeting.json"),
     }
 
     if target != "all" and target not in builders:
