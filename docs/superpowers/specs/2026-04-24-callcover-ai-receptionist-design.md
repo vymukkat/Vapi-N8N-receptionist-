@@ -50,7 +50,8 @@ These are explicitly v2+ scope.
 |---|---|---|
 | Bot name | Maya | Clear on phone, modern, no accent issues |
 | Business name | CallCover | Benefit-led, differentiates from competitor `.ai` names, fits the after-hours/coverage positioning |
-| Position | After-hours + overflow specialist | Less competitive than full-stack receptionist (Johnni.ai, Sophiie.ai dominate that) |
+| Position | Premium 24/7 full coverage for emergency tradies | Higher willingness to pay among busy plumbers; weekly billing matches cashflow |
+| Pricing | $300/week + $300 setup, billed weekly via Stripe | "One captured job pays for the week" — clean ROI line |
 | v1 niche | Emergency plumbers, NSW + VIC | Highest urgency, clean regulatory environment, ~60% of AU plumbing businesses |
 | Voice front-end | Vapi | MCP-native, AU numbers, mature tool calling |
 | Backend | n8n with MCP Server Trigger | Fast, deterministic, no second AI brain |
@@ -374,23 +375,29 @@ The full prompt lives in Vapi config. Outline:
    - One-line: "AI receptionist that picks up when you can't"
    - Replaces: voicemail, missed calls, after-hours service
 
-2. **Pricing tiers** (1 page)
-   - **Backup tier** — $299/mo: after-hours + weekends only
-   - **Overflow tier** — $599/mo: also picks up when staff misses (forward-on-no-answer)
-   - **Full coverage tier** — $999/mo: 24/7
-   - **Setup fee:** $750 one-time (covers config, voice tuning, test calls)
+2. **Pricing** (1 page)
+   - **CallCover Pro — $300/week** (billed weekly via Stripe)
+   - **Setup fee:** $300 one-time (number provisioning, config, voice tuning, test calls, postcode + service area setup)
+   - Includes: 24/7 full coverage, AU phone number, lead log dashboard, SMS notifications, call recordings, unlimited service updates
+   - Fair use: up to 250 calls/month included. Above that: $2/call.
+   - No lock-in: cancel any week, prorated.
 
 3. **ROI math (plumbing example)** (1 page)
-   - Avg emergency callout: $400 + parts
-   - Typical missed calls/mo for a small plumbing co: 30–60
-   - At 35% conversion → 10–20 recovered jobs → $4k–$8k recovered
-   - At $299/mo, breakeven on 1 captured callout
+   - **The headline:** *"$300 a week. One captured callout pays for it."*
+   - Average plumbing emergency callout: $400–800 (callout fee + first hour)
+   - Typical missed calls/month for a busy plumbing co: 30–60
+   - At ~35% capture rate → 10–20 recovered jobs/month → **$4,000–$16,000 in recovered revenue**
+   - Against $1,200–$1,300/month in CallCover fees → **3–10× ROI**
+   - Even worst case (10 missed calls/mo, 35% capture): 3.5 jobs × $400 = $1,400 recovered. Still net positive.
+   - Tradies under ~10 missed calls/mo are not the target ICP.
 
 4. **Objection bank** (1 page)
    - "Will it sound robotic?" → "You're talking to it now. Tell me how it sounds."
    - "What if it gets something wrong?" → "Every call is logged + you get an SMS for every job. Worst case you call them back."
    - "I don't want a new app" → "There's no app. We text you. That's it."
-   - "What about my existing customers calling?" → "Only kicks in if you don't pick up. Customers who get through to you, talk to you."
+   - "$300 a week is a lot" → "It's a job a week. If we're not capturing at least one job a week for you, you're not the right fit and we'll part ways."
+   - "Why weekly?" → "Same way you pay subbies. Matches cashflow. One job covers the week."
+   - "What about my existing customers calling?" → "We answer every call 24/7 — it's full coverage. If you'd prefer we only kick in after-hours, that's a different setup we can do."
    - "How fast does it set up?" → "20 minutes. We provision the number, you forward your phone to it. Done."
    - "Can I cancel anytime?" → "Yes, monthly. No lock-in."
    - "What if I get a weird call?" → "Logged in your dashboard. You can listen to every call."
