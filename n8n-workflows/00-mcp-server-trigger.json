@@ -1,0 +1,489 @@
+{
+  "updatedAt": "2026-04-27T06:26:15.950Z",
+  "createdAt": "2026-04-27T06:26:15.950Z",
+  "id": "DO8SdeuZMTaT35c9",
+  "name": "mcp_server",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "path": "callcover-mcp"
+      },
+      "id": "node-mcp-trigger",
+      "name": "MCP Server Trigger",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "62526f68-c4eb-4eb2-a4a2-5dd688879b88"
+    },
+    {
+      "parameters": {
+        "description": "Log a new caller lead. Use this AFTER you've captured the caller's name, business name, trade type, and suburb. Returns lead_id (LEAD-XXX format) and a repeat flag indicating whether this caller has called before.",
+        "workflowId": {
+          "__rl": true,
+          "value": "KWXg3NZ2c6JwJPhW",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "value": {
+            "caller_phone": "={{ $fromAI('caller_phone', 'Caller phone number in any format', 'string') }}",
+            "name": "={{ $fromAI('name', 'Caller first name', 'string') }}",
+            "business_name": "={{ $fromAI('business_name', 'Business name', 'string') }}",
+            "trade": "={{ $fromAI('trade', 'Trade type: plumber, electrician, HVAC, or other', 'string') }}",
+            "suburb": "={{ $fromAI('suburb', 'Suburb / area name', 'string') }}"
+          },
+          "schema": [
+            {
+              "id": "caller_phone",
+              "displayName": "caller_phone",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "id": "business_name",
+              "displayName": "business_name",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "id": "trade",
+              "displayName": "trade",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "id": "suburb",
+              "displayName": "suburb",
+              "required": true,
+              "type": "string"
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": []
+        }
+      },
+      "id": "tool-log-lead",
+      "name": "log_lead",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Get the next 5 open 20-minute slots in Vyas's calendar for a CallCover demo. Call this when the caller has agreed to book a demo. Returns slots array with iso (machine format) and human (readable) for each slot. Optional from_date (default: tomorrow) and days_ahead (default: 14, max 30) - use days_ahead to extend the search if all initial slots are rejected.",
+        "workflowId": {
+          "__rl": true,
+          "value": "qWG3SqBJSS21MwgM",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "value": {
+            "from_date": "={{ $fromAI('from_date', 'Optional ISO date (YYYY-MM-DD) to start search from. Default tomorrow.', 'string') }}",
+            "days_ahead": "={{ $fromAI('days_ahead', 'Optional number of days to search ahead. Default 14, max 30.', 'number') }}"
+          },
+          "schema": [
+            {
+              "id": "from_date",
+              "displayName": "from_date",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "id": "days_ahead",
+              "displayName": "days_ahead",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": []
+        }
+      },
+      "id": "tool-check-avail",
+      "name": "check_availability",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Book a CallCover demo into Vyas's calendar and send confirmation SMS. Call this AFTER reading back the slot to the caller and they have confirmed. Requires lead_id (from log_lead), slot_iso (from check_availability slots[].iso), caller_phone, name, and business_name. Returns success: true with calendar_event_id, OR success: false with reason: 'slot_taken' if another booking grabbed the slot in the meantime.",
+        "workflowId": {
+          "__rl": true,
+          "value": "0C4eQZNhKPtYpjO4",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "value": {
+            "lead_id": "={{ $fromAI('lead_id', 'The LEAD-XXX id returned by log_lead earlier in this call', 'string') }}",
+            "slot_iso": "={{ $fromAI('slot_iso', 'The ISO datetime for the slot (from check_availability slots[].iso)', 'string') }}",
+            "caller_phone": "={{ $fromAI('caller_phone', 'Caller phone number', 'string') }}",
+            "name": "={{ $fromAI('name', 'Caller first name', 'string') }}",
+            "business_name": "={{ $fromAI('business_name', 'Business name', 'string') }}",
+            "trade": "={{ $fromAI('trade', 'Trade type', 'string') }}",
+            "suburb": "={{ $fromAI('suburb', 'Suburb', 'string') }}"
+          },
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "id": "slot_iso",
+              "displayName": "slot_iso",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "id": "caller_phone",
+              "displayName": "caller_phone",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "id": "business_name",
+              "displayName": "business_name",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "id": "trade",
+              "displayName": "trade",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "id": "suburb",
+              "displayName": "suburb",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": []
+        }
+      },
+      "id": "tool-book",
+      "name": "book_meeting",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "MCP Server Trigger": {
+      "ai_tool": [
+        [
+          {
+            "node": "log_lead",
+            "type": "ai_tool",
+            "index": 0
+          },
+          {
+            "node": "check_availability",
+            "type": "ai_tool",
+            "index": 0
+          },
+          {
+            "node": "book_meeting",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": null,
+  "versionId": "f5f9dff8-977a-4842-ac94-0ae79d6a8eff",
+  "activeVersionId": "f5f9dff8-977a-4842-ac94-0ae79d6a8eff",
+  "versionCounter": 3,
+  "triggerCount": 1,
+  "shared": [
+    {
+      "updatedAt": "2026-04-27T06:26:15.953Z",
+      "createdAt": "2026-04-27T06:26:15.953Z",
+      "role": "workflow:owner",
+      "workflowId": "DO8SdeuZMTaT35c9",
+      "projectId": "yBx1tccAwMQDyqec",
+      "project": {
+        "updatedAt": "2026-04-27T04:33:33.341Z",
+        "createdAt": "2026-04-27T04:33:26.324Z",
+        "id": "yBx1tccAwMQDyqec",
+        "name": "Vyas Mukkati <vyas.mukkati@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": {
+    "updatedAt": "2026-04-27T06:26:15.955Z",
+    "createdAt": "2026-04-27T06:26:15.955Z",
+    "versionId": "f5f9dff8-977a-4842-ac94-0ae79d6a8eff",
+    "workflowId": "DO8SdeuZMTaT35c9",
+    "nodes": [
+      {
+        "parameters": {
+          "path": "callcover-mcp"
+        },
+        "id": "node-mcp-trigger",
+        "name": "MCP Server Trigger",
+        "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+        "typeVersion": 2,
+        "position": [
+          240,
+          300
+        ],
+        "webhookId": "62526f68-c4eb-4eb2-a4a2-5dd688879b88"
+      },
+      {
+        "parameters": {
+          "description": "Log a new caller lead. Use this AFTER you've captured the caller's name, business name, trade type, and suburb. Returns lead_id (LEAD-XXX format) and a repeat flag indicating whether this caller has called before.",
+          "workflowId": {
+            "__rl": true,
+            "value": "KWXg3NZ2c6JwJPhW",
+            "mode": "id"
+          },
+          "workflowInputs": {
+            "value": {
+              "caller_phone": "={{ $fromAI('caller_phone', 'Caller phone number in any format', 'string') }}",
+              "name": "={{ $fromAI('name', 'Caller first name', 'string') }}",
+              "business_name": "={{ $fromAI('business_name', 'Business name', 'string') }}",
+              "trade": "={{ $fromAI('trade', 'Trade type: plumber, electrician, HVAC, or other', 'string') }}",
+              "suburb": "={{ $fromAI('suburb', 'Suburb / area name', 'string') }}"
+            },
+            "schema": [
+              {
+                "id": "caller_phone",
+                "displayName": "caller_phone",
+                "required": true,
+                "type": "string"
+              },
+              {
+                "id": "name",
+                "displayName": "name",
+                "required": true,
+                "type": "string"
+              },
+              {
+                "id": "business_name",
+                "displayName": "business_name",
+                "required": true,
+                "type": "string"
+              },
+              {
+                "id": "trade",
+                "displayName": "trade",
+                "required": true,
+                "type": "string"
+              },
+              {
+                "id": "suburb",
+                "displayName": "suburb",
+                "required": true,
+                "type": "string"
+              }
+            ],
+            "mappingMode": "defineBelow",
+            "matchingColumns": []
+          }
+        },
+        "id": "tool-log-lead",
+        "name": "log_lead",
+        "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+        "typeVersion": 2.2,
+        "position": [
+          460,
+          200
+        ]
+      },
+      {
+        "parameters": {
+          "description": "Get the next 5 open 20-minute slots in Vyas's calendar for a CallCover demo. Call this when the caller has agreed to book a demo. Returns slots array with iso (machine format) and human (readable) for each slot. Optional from_date (default: tomorrow) and days_ahead (default: 14, max 30) - use days_ahead to extend the search if all initial slots are rejected.",
+          "workflowId": {
+            "__rl": true,
+            "value": "qWG3SqBJSS21MwgM",
+            "mode": "id"
+          },
+          "workflowInputs": {
+            "value": {
+              "from_date": "={{ $fromAI('from_date', 'Optional ISO date (YYYY-MM-DD) to start search from. Default tomorrow.', 'string') }}",
+              "days_ahead": "={{ $fromAI('days_ahead', 'Optional number of days to search ahead. Default 14, max 30.', 'number') }}"
+            },
+            "schema": [
+              {
+                "id": "from_date",
+                "displayName": "from_date",
+                "required": false,
+                "type": "string"
+              },
+              {
+                "id": "days_ahead",
+                "displayName": "days_ahead",
+                "required": false,
+                "type": "number"
+              }
+            ],
+            "mappingMode": "defineBelow",
+            "matchingColumns": []
+          }
+        },
+        "id": "tool-check-avail",
+        "name": "check_availability",
+        "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+        "typeVersion": 2.2,
+        "position": [
+          460,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "description": "Book a CallCover demo into Vyas's calendar and send confirmation SMS. Call this AFTER reading back the slot to the caller and they have confirmed. Requires lead_id (from log_lead), slot_iso (from check_availability slots[].iso), caller_phone, name, and business_name. Returns success: true with calendar_event_id, OR success: false with reason: 'slot_taken' if another booking grabbed the slot in the meantime.",
+          "workflowId": {
+            "__rl": true,
+            "value": "0C4eQZNhKPtYpjO4",
+            "mode": "id"
+          },
+          "workflowInputs": {
+            "value": {
+              "lead_id": "={{ $fromAI('lead_id', 'The LEAD-XXX id returned by log_lead earlier in this call', 'string') }}",
+              "slot_iso": "={{ $fromAI('slot_iso', 'The ISO datetime for the slot (from check_availability slots[].iso)', 'string') }}",
+              "caller_phone": "={{ $fromAI('caller_phone', 'Caller phone number', 'string') }}",
+              "name": "={{ $fromAI('name', 'Caller first name', 'string') }}",
+              "business_name": "={{ $fromAI('business_name', 'Business name', 'string') }}",
+              "trade": "={{ $fromAI('trade', 'Trade type', 'string') }}",
+              "suburb": "={{ $fromAI('suburb', 'Suburb', 'string') }}"
+            },
+            "schema": [
+              {
+                "id": "lead_id",
+                "displayName": "lead_id",
+                "required": true,
+                "type": "string"
+              },
+              {
+                "id": "slot_iso",
+                "displayName": "slot_iso",
+                "required": true,
+                "type": "string"
+              },
+              {
+                "id": "caller_phone",
+                "displayName": "caller_phone",
+                "required": true,
+                "type": "string"
+              },
+              {
+                "id": "name",
+                "displayName": "name",
+                "required": true,
+                "type": "string"
+              },
+              {
+                "id": "business_name",
+                "displayName": "business_name",
+                "required": true,
+                "type": "string"
+              },
+              {
+                "id": "trade",
+                "displayName": "trade",
+                "required": false,
+                "type": "string"
+              },
+              {
+                "id": "suburb",
+                "displayName": "suburb",
+                "required": false,
+                "type": "string"
+              }
+            ],
+            "mappingMode": "defineBelow",
+            "matchingColumns": []
+          }
+        },
+        "id": "tool-book",
+        "name": "book_meeting",
+        "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+        "typeVersion": 2.2,
+        "position": [
+          460,
+          400
+        ]
+      }
+    ],
+    "connections": {
+      "MCP Server Trigger": {
+        "ai_tool": [
+          [
+            {
+              "node": "log_lead",
+              "type": "ai_tool",
+              "index": 0
+            },
+            {
+              "node": "check_availability",
+              "type": "ai_tool",
+              "index": 0
+            },
+            {
+              "node": "book_meeting",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "authors": "Vyas Mukkati",
+    "name": null,
+    "description": null,
+    "autosaved": false,
+    "workflowPublishHistory": [
+      {
+        "createdAt": "2026-04-27T06:26:16.594Z",
+        "id": 22,
+        "workflowId": "DO8SdeuZMTaT35c9",
+        "versionId": "f5f9dff8-977a-4842-ac94-0ae79d6a8eff",
+        "event": "activated",
+        "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
+      }
+    ]
+  }
+}

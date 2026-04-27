@@ -1044,6 +1044,126 @@ def workflow_reminder_sms(env: dict) -> dict:
     }
 
 
+def workflow_mcp_server(env: dict) -> dict:
+    """MCP Server Trigger exposes the 3 caller-facing tools (log_lead, check_availability,
+    book_meeting) to Vapi via SSE. end_of_call_report is a server webhook (not MCP);
+    reminder_sms is a cron (not MCP)."""
+    log_lead_id = env.get("N8N_WF_LOG_LEAD")
+    check_id = env.get("N8N_WF_CHECK_AVAILABILITY")
+    book_id = env.get("N8N_WF_BOOK_MEETING")
+    if not (log_lead_id and check_id and book_id):
+        sys.exit("ERROR: workflow IDs missing — build the 3 caller-facing workflows first.")
+
+    return {
+        "nodes": [
+            {
+                "parameters": {
+                    "path": "callcover-mcp"
+                },
+                "id": "node-mcp-trigger",
+                "name": "MCP Server Trigger",
+                "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+                "typeVersion": 2,
+                "position": [240, 300]
+            },
+            {
+                "parameters": {
+                    "description": "Log a new caller lead. Use this AFTER you've captured the caller's name, business name, trade type, and suburb. Returns lead_id (LEAD-XXX format) and a repeat flag indicating whether this caller has called before.",
+                    "workflowId": {"__rl": True, "value": log_lead_id, "mode": "id"},
+                    "workflowInputs": {
+                        "value": {
+                            "caller_phone": "={{ $fromAI('caller_phone', 'Caller phone number in any format', 'string') }}",
+                            "name": "={{ $fromAI('name', 'Caller first name', 'string') }}",
+                            "business_name": "={{ $fromAI('business_name', 'Business name', 'string') }}",
+                            "trade": "={{ $fromAI('trade', 'Trade type: plumber, electrician, HVAC, or other', 'string') }}",
+                            "suburb": "={{ $fromAI('suburb', 'Suburb / area name', 'string') }}"
+                        },
+                        "schema": [
+                            {"id": "caller_phone", "displayName": "caller_phone", "required": True, "type": "string"},
+                            {"id": "name", "displayName": "name", "required": True, "type": "string"},
+                            {"id": "business_name", "displayName": "business_name", "required": True, "type": "string"},
+                            {"id": "trade", "displayName": "trade", "required": True, "type": "string"},
+                            {"id": "suburb", "displayName": "suburb", "required": True, "type": "string"}
+                        ],
+                        "mappingMode": "defineBelow",
+                        "matchingColumns": []
+                    }
+                },
+                "id": "tool-log-lead",
+                "name": "log_lead",
+                "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+                "typeVersion": 2.2,
+                "position": [460, 200]
+            },
+            {
+                "parameters": {
+                    "description": "Get the next 5 open 20-minute slots in Vyas's calendar for a CallCover demo. Call this when the caller has agreed to book a demo. Returns slots array with iso (machine format) and human (readable) for each slot. Optional from_date (default: tomorrow) and days_ahead (default: 14, max 30) - use days_ahead to extend the search if all initial slots are rejected.",
+                    "workflowId": {"__rl": True, "value": check_id, "mode": "id"},
+                    "workflowInputs": {
+                        "value": {
+                            "from_date": "={{ $fromAI('from_date', 'Optional ISO date (YYYY-MM-DD) to start search from. Default tomorrow.', 'string') }}",
+                            "days_ahead": "={{ $fromAI('days_ahead', 'Optional number of days to search ahead. Default 14, max 30.', 'number') }}"
+                        },
+                        "schema": [
+                            {"id": "from_date", "displayName": "from_date", "required": False, "type": "string"},
+                            {"id": "days_ahead", "displayName": "days_ahead", "required": False, "type": "number"}
+                        ],
+                        "mappingMode": "defineBelow",
+                        "matchingColumns": []
+                    }
+                },
+                "id": "tool-check-avail",
+                "name": "check_availability",
+                "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+                "typeVersion": 2.2,
+                "position": [460, 300]
+            },
+            {
+                "parameters": {
+                    "description": "Book a CallCover demo into Vyas's calendar and send confirmation SMS. Call this AFTER reading back the slot to the caller and they have confirmed. Requires lead_id (from log_lead), slot_iso (from check_availability slots[].iso), caller_phone, name, and business_name. Returns success: true with calendar_event_id, OR success: false with reason: 'slot_taken' if another booking grabbed the slot in the meantime.",
+                    "workflowId": {"__rl": True, "value": book_id, "mode": "id"},
+                    "workflowInputs": {
+                        "value": {
+                            "lead_id": "={{ $fromAI('lead_id', 'The LEAD-XXX id returned by log_lead earlier in this call', 'string') }}",
+                            "slot_iso": "={{ $fromAI('slot_iso', 'The ISO datetime for the slot (from check_availability slots[].iso)', 'string') }}",
+                            "caller_phone": "={{ $fromAI('caller_phone', 'Caller phone number', 'string') }}",
+                            "name": "={{ $fromAI('name', 'Caller first name', 'string') }}",
+                            "business_name": "={{ $fromAI('business_name', 'Business name', 'string') }}",
+                            "trade": "={{ $fromAI('trade', 'Trade type', 'string') }}",
+                            "suburb": "={{ $fromAI('suburb', 'Suburb', 'string') }}"
+                        },
+                        "schema": [
+                            {"id": "lead_id", "displayName": "lead_id", "required": True, "type": "string"},
+                            {"id": "slot_iso", "displayName": "slot_iso", "required": True, "type": "string"},
+                            {"id": "caller_phone", "displayName": "caller_phone", "required": True, "type": "string"},
+                            {"id": "name", "displayName": "name", "required": True, "type": "string"},
+                            {"id": "business_name", "displayName": "business_name", "required": True, "type": "string"},
+                            {"id": "trade", "displayName": "trade", "required": False, "type": "string"},
+                            {"id": "suburb", "displayName": "suburb", "required": False, "type": "string"}
+                        ],
+                        "mappingMode": "defineBelow",
+                        "matchingColumns": []
+                    }
+                },
+                "id": "tool-book",
+                "name": "book_meeting",
+                "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+                "typeVersion": 2.2,
+                "position": [460, 400]
+            }
+        ],
+        "connections": {
+            "MCP Server Trigger": {
+                "ai_tool": [[
+                    {"node": "log_lead", "type": "ai_tool", "index": 0},
+                    {"node": "check_availability", "type": "ai_tool", "index": 0},
+                    {"node": "book_meeting", "type": "ai_tool", "index": 0}
+                ]]
+            }
+        }
+    }
+
+
 # ---------- main ----------
 def main():
     env = load_env()
@@ -1055,6 +1175,7 @@ def main():
         "book_meeting": (workflow_book_meeting, "N8N_WF_BOOK_MEETING", "03-book-meeting.json"),
         "end_of_call_report": (workflow_end_of_call_report, "N8N_WF_END_OF_CALL", "04-end-of-call-report.json"),
         "reminder_sms": (workflow_reminder_sms, "N8N_WF_REMINDER_SMS", "05-reminder-sms.json"),
+        "mcp_server": (workflow_mcp_server, "N8N_WF_MCP_SERVER", "00-mcp-server-trigger.json"),
     }
 
     if target != "all" and target not in builders:
