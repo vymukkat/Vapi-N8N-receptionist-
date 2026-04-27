@@ -1,10 +1,10 @@
 {
   "name": "Maya - CallCover",
   "voice": {
-    "speed": 1.05,
+    "provider": "cartesia",
     "voiceId": "PLACEHOLDER_VOICE_ID",
-    "provider": "vapi",
-    "fillerInjectionEnabled": true
+    "model": "sonic-2",
+    "language": "en"
   },
   "model": {
     "model": "gpt-4o-mini",
@@ -159,7 +159,7 @@
     "temperature": 0.5
   },
   "firstMessage": "Hi there! This is Maya, your AI receptionist at CallCover. Just a heads up, this call is recorded. So, what brings you in today?",
-  "voicemailMessage": "Hi, this is Maya from CallCover. Looks like I've reached your voicemail — happy to chat anytime, just give us a call back.",
+  "voicemailMessage": "Hi, this is Maya from CallCover. Looks like I've reached your voicemail \u2014 happy to chat anytime, just give us a call back.",
   "endCallMessage": "Thanks for calling CallCover. Talk soon.",
   "transcriber": {
     "model": "nova-2",
@@ -229,6 +229,5 @@
   "server": {
     "url": "https://vymukkat.app.n8n.cloud/webhook/end-of-call-report",
     "timeoutSeconds": 20
-  },
-  "backgroundDenoisingEnabled": true
+  }
 }
