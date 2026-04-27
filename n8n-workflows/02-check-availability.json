@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-04-27T09:31:51.929Z",
+  "updatedAt": "2026-04-27T10:26:10.666Z",
   "createdAt": "2026-04-27T06:13:15.847Z",
   "id": "qWG3SqBJSS21MwgM",
   "name": "check_availability",
@@ -71,7 +71,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const slotsCtx = $('Generate slots').first().json;\nconst slots = slotsCtx.slots || [];\nconst events = $input.all().map(i => i.json).filter(e => e && (e.start || e.id));\n\nfunction fmt(iso) {\n  const d = new Date(iso);\n  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n}\n\nconst free = slots.filter(s => {\n  const sStart = new Date(s.start_iso).getTime();\n  const sEnd = new Date(s.end_iso).getTime();\n  return !events.some(e => {\n    const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || e.start_dateTime || null;\n    const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || e.end_dateTime || null;\n    if (!eStartIso || !eEndIso) return false;\n    const eStart = new Date(eStartIso).getTime();\n    const eEnd = new Date(eEndIso).getTime();\n    return eStart < sEnd && eEnd > sStart;\n  });\n}).slice(0, 5);\n\nconst toolCallId = $('Generate slots').first().json.toolCallId;\nconst slotsOut = free.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) }));\n// Build readable string for the LLM\nconst resultStr = slotsOut.length ? slotsOut.map((s,i) => `${i+1}. ${s.human} (iso=${s.iso})`).join('; ') : 'No slots available in the requested window.';\nreturn [{ json: { slots: slotsOut, toolCallId, resultStr } }];"
+        "jsCode": "const slotsCtx = $('Generate slots').first().json;\nconst slots = slotsCtx.slots || [];\nconst events = $input.all().map(i => i.json).filter(e => e && (e.start || e.id));\n\nfunction fmt(iso) {\n  const d = new Date(iso);\n  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n}\n\nconst free = slots.filter(s => {\n  const sStart = new Date(s.start_iso).getTime();\n  const sEnd = new Date(s.end_iso).getTime();\n  return !events.some(e => {\n    const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || e.start_dateTime || null;\n    const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || e.end_dateTime || null;\n    if (!eStartIso || !eEndIso) return false;\n    const eStart = new Date(eStartIso).getTime();\n    const eEnd = new Date(eEndIso).getTime();\n    return eStart < sEnd && eEnd > sStart;\n  });\n}).slice(0, 5);\n\nconst toolCallId = $('Generate slots').first().json.toolCallId;\n// Spread slots across different days \u2014 pick at most 1 morning + 1 afternoon per day,\n// up to 3 total slots covering 3 different days.\nconst byDay = {};\nfor (const s of free) {\n  const d = new Date(s.start_iso);\n  const aestHour = (d.getUTCHours() + 10) % 24;\n  const dayKey = new Intl.DateTimeFormat('en-AU', { weekday:'long', month:'short', day:'numeric', timeZone:'Australia/Sydney' }).format(d);\n  const period = aestHour < 12 ? 'morning' : 'afternoon';\n  if (!byDay[dayKey]) byDay[dayKey] = {};\n  if (!byDay[dayKey][period]) byDay[dayKey][period] = s;\n}\n// Pick up to 3 days, prefer morning slot per day\nconst picked = [];\nconst dayKeys = Object.keys(byDay).slice(0, 5);\nfor (const dk of dayKeys) {\n  if (picked.length >= 3) break;\n  const slot = byDay[dk].morning || byDay[dk].afternoon;\n  if (slot) picked.push(slot);\n}\nconst slotsOut = picked.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) }));\nconst resultStr = slotsOut.length\n  ? `Top suggested slots (offer these 3 first; if none work say you can pull other times): ` + slotsOut.map((s,i) => `${i+1}. ${s.human} (iso=${s.iso})`).join('; ')\n  : 'No slots available in the requested window. Try a wider days_ahead.';\nreturn [{ json: { slots: slotsOut, toolCallId, resultStr } }];"
       },
       "id": "node-filter",
       "name": "Filter free slots",
@@ -150,9 +150,9 @@
   "staticData": null,
   "meta": null,
   "pinData": null,
-  "versionId": "e1b5f503-cc2b-4913-a365-b2a64bbb172a",
-  "activeVersionId": "e1b5f503-cc2b-4913-a365-b2a64bbb172a",
-  "versionCounter": 8,
+  "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
+  "activeVersionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
+  "versionCounter": 13,
   "triggerCount": 1,
   "shared": [
     {
@@ -175,9 +175,9 @@
   ],
   "tags": [],
   "activeVersion": {
-    "updatedAt": "2026-04-27T09:31:51.930Z",
-    "createdAt": "2026-04-27T09:31:51.930Z",
-    "versionId": "e1b5f503-cc2b-4913-a365-b2a64bbb172a",
+    "updatedAt": "2026-04-27T10:26:10.667Z",
+    "createdAt": "2026-04-27T10:26:10.667Z",
+    "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
     "workflowId": "qWG3SqBJSS21MwgM",
     "nodes": [
       {
@@ -244,7 +244,7 @@
       },
       {
         "parameters": {
-          "jsCode": "const slotsCtx = $('Generate slots').first().json;\nconst slots = slotsCtx.slots || [];\nconst events = $input.all().map(i => i.json).filter(e => e && (e.start || e.id));\n\nfunction fmt(iso) {\n  const d = new Date(iso);\n  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n}\n\nconst free = slots.filter(s => {\n  const sStart = new Date(s.start_iso).getTime();\n  const sEnd = new Date(s.end_iso).getTime();\n  return !events.some(e => {\n    const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || e.start_dateTime || null;\n    const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || e.end_dateTime || null;\n    if (!eStartIso || !eEndIso) return false;\n    const eStart = new Date(eStartIso).getTime();\n    const eEnd = new Date(eEndIso).getTime();\n    return eStart < sEnd && eEnd > sStart;\n  });\n}).slice(0, 5);\n\nconst toolCallId = $('Generate slots').first().json.toolCallId;\nconst slotsOut = free.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) }));\n// Build readable string for the LLM\nconst resultStr = slotsOut.length ? slotsOut.map((s,i) => `${i+1}. ${s.human} (iso=${s.iso})`).join('; ') : 'No slots available in the requested window.';\nreturn [{ json: { slots: slotsOut, toolCallId, resultStr } }];"
+          "jsCode": "const slotsCtx = $('Generate slots').first().json;\nconst slots = slotsCtx.slots || [];\nconst events = $input.all().map(i => i.json).filter(e => e && (e.start || e.id));\n\nfunction fmt(iso) {\n  const d = new Date(iso);\n  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n}\n\nconst free = slots.filter(s => {\n  const sStart = new Date(s.start_iso).getTime();\n  const sEnd = new Date(s.end_iso).getTime();\n  return !events.some(e => {\n    const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || e.start_dateTime || null;\n    const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || e.end_dateTime || null;\n    if (!eStartIso || !eEndIso) return false;\n    const eStart = new Date(eStartIso).getTime();\n    const eEnd = new Date(eEndIso).getTime();\n    return eStart < sEnd && eEnd > sStart;\n  });\n}).slice(0, 5);\n\nconst toolCallId = $('Generate slots').first().json.toolCallId;\n// Spread slots across different days \u2014 pick at most 1 morning + 1 afternoon per day,\n// up to 3 total slots covering 3 different days.\nconst byDay = {};\nfor (const s of free) {\n  const d = new Date(s.start_iso);\n  const aestHour = (d.getUTCHours() + 10) % 24;\n  const dayKey = new Intl.DateTimeFormat('en-AU', { weekday:'long', month:'short', day:'numeric', timeZone:'Australia/Sydney' }).format(d);\n  const period = aestHour < 12 ? 'morning' : 'afternoon';\n  if (!byDay[dayKey]) byDay[dayKey] = {};\n  if (!byDay[dayKey][period]) byDay[dayKey][period] = s;\n}\n// Pick up to 3 days, prefer morning slot per day\nconst picked = [];\nconst dayKeys = Object.keys(byDay).slice(0, 5);\nfor (const dk of dayKeys) {\n  if (picked.length >= 3) break;\n  const slot = byDay[dk].morning || byDay[dk].afternoon;\n  if (slot) picked.push(slot);\n}\nconst slotsOut = picked.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) }));\nconst resultStr = slotsOut.length\n  ? `Top suggested slots (offer these 3 first; if none work say you can pull other times): ` + slotsOut.map((s,i) => `${i+1}. ${s.human} (iso=${s.iso})`).join('; ')\n  : 'No slots available in the requested window. Try a wider days_ahead.';\nreturn [{ json: { slots: slotsOut, toolCallId, resultStr } }];"
         },
         "id": "node-filter",
         "name": "Filter free slots",
@@ -323,34 +323,34 @@
     "autosaved": false,
     "workflowPublishHistory": [
       {
-        "createdAt": "2026-04-27T09:31:52.193Z",
-        "id": 30,
+        "createdAt": "2026-04-27T10:26:10.920Z",
+        "id": 38,
         "workflowId": "qWG3SqBJSS21MwgM",
-        "versionId": "e1b5f503-cc2b-4913-a365-b2a64bbb172a",
+        "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
         "event": "activated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T09:31:52.748Z",
-        "id": 32,
+        "createdAt": "2026-04-27T10:26:12.442Z",
+        "id": 40,
         "workflowId": "qWG3SqBJSS21MwgM",
-        "versionId": "e1b5f503-cc2b-4913-a365-b2a64bbb172a",
+        "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
         "event": "activated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T09:31:52.083Z",
-        "id": 29,
+        "createdAt": "2026-04-27T10:26:10.800Z",
+        "id": 37,
         "workflowId": "qWG3SqBJSS21MwgM",
-        "versionId": "e1b5f503-cc2b-4913-a365-b2a64bbb172a",
+        "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
         "event": "deactivated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T09:31:52.633Z",
-        "id": 31,
+        "createdAt": "2026-04-27T10:26:12.285Z",
+        "id": 39,
         "workflowId": "qWG3SqBJSS21MwgM",
-        "versionId": "e1b5f503-cc2b-4913-a365-b2a64bbb172a",
+        "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
         "event": "deactivated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       }
