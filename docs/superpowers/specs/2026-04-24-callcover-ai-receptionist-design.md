@@ -60,7 +60,7 @@ These are explicitly v2+ scope.
 | STT | Deepgram | Standard pairing, ~$0.01/min |
 | Calendar | Google Calendar (Vyas's personal) | Single-user v1 |
 | CRM / lead log | Google Sheet | No SaaS dependency, free, easy export |
-| SMS | Twilio AU | Native n8n node, ~$0.04 AUD/SMS, no A2P registration |
+| SMS | MobileMessage AU | Native n8n node, ~$0.02 AUD/SMS, no A2P registration |
 | Hosting (n8n) | n8n Cloud trial → migrate to self-hosted (Hetzner ~$5 USD/mo) once stable | Avoid infra debugging during build |
 
 ---
@@ -92,7 +92,7 @@ These are explicitly v2+ scope.
               ▼            ▼        ▼             ▼
          Google      Google      Google +        Google Sheet
           Sheet     Calendar    Calendar +       (call log)
-        (leads)    (read-only)   Twilio SMS
+        (leads)    (read-only)   MobileMessage SMS
                                 + Sheet update
 ```
 
@@ -103,7 +103,7 @@ These are explicitly v2+ scope.
 - **4 n8n sub-workflows** — exposed as tools to the MCP server
 - **Google Sheet** — two tabs: `leads` and `call_log`
 - **Google Calendar** — Vyas's primary calendar
-- **Twilio** — outbound SMS only
+- **MobileMessage** — outbound SMS only
 
 ### Data flow on a typical call
 
@@ -294,9 +294,9 @@ The full prompt lives in Vapi config. Outline:
    - Set status = "booked"
    - Set booking_slot = slot_iso
    - Set calendar_event_id
-3. **Twilio — Send SMS to caller**
+3. **MobileMessage — Send SMS to caller**
    - Body: `"Hi {{name}}, your CallCover demo is booked for {{slot_human}}. Vyas will call this number then. Reply CANCEL or email vyas@callcover.com.au to reschedule."`
-4. **Twilio — Send SMS to Vyas**
+4. **MobileMessage — Send SMS to Vyas**
    - Body: `"NEW BOOKING: {{name}} ({{trade}}, {{business_name}}, {{suburb}}). {{slot_human}}. Mobile: {{caller_phone}}."`
 5. Return `{success: true, calendar_event_id}`
 
@@ -414,7 +414,7 @@ The full prompt lives in Vapi config. Outline:
 ## 9. Phone routing & ad funnel
 
 - **Vapi number:** new AU number provisioned in Vapi dashboard, assigned to Maya assistant
-- **Caller ID for SMS:** Twilio AU number with sender ID "CallCover"
+- **Caller ID for SMS:** MobileMessage AU number with sender ID "CallCover"
 - **Ad creative published number:** the Vapi number directly (no forwarding needed for v1 since this is Vyas's own bot, not a tradie's existing line)
 
 For meta ad creative, mention the number in click-to-call ads:
@@ -427,8 +427,8 @@ For meta ad creative, mention the number in click-to-call ads:
 
 | SMS | Recipient | Trigger | Sender | Cost |
 |---|---|---|---|---|
-| Booking confirmation | Caller | After `book_meeting` succeeds | Twilio AU | ~$0.04 AUD |
-| Booking notification | Vyas | Same trigger | Twilio AU | ~$0.04 AUD |
+| Booking confirmation | Caller | After `book_meeting` succeeds | MobileMessage AU | ~$0.02 AUD |
+| Booking notification | Vyas | Same trigger | MobileMessage AU | ~$0.02 AUD |
 
 Templates defined in §6.3.
 
@@ -447,15 +447,15 @@ Templates defined in §6.3.
 | ElevenLabs TTS | $0.08 × 4 = $0.32 |
 | Deepgram STT | $0.01 × 4 = $0.04 |
 | Vapi telephony | $0.01 × 4 = $0.04 |
-| Twilio SMS (×2 @ $0.04 AUD) | ~$0.05 USD |
-| **Total per call** | **~$0.94 USD ≈ $1.45 AUD** |
+| MobileMessage SMS (×2 @ $0.02 AUD) | ~$0.025 USD |
+| **Total per call** | **~$0.92 USD ≈ $1.42 AUD** |
 
 ### Monthly fixed
 
 | Item | Cost AUD |
 |---|---|
 | Vapi AU phone number | $3 |
-| Twilio AU number | $2 |
+| MobileMessage account (alphanumeric sender, no number rental) | $0 |
 | n8n Cloud (trial → Starter) | $0 (trial) → $40 |
 | Google Workspace | (existing) |
 | ElevenLabs subscription | $0 (pay-per-use through Vapi) |
@@ -485,7 +485,7 @@ For Vyas's own sales funnel, $73–$185/mo is the operational cost. Compared to 
 3. Configure MCP Server Trigger
 4. Set up Google Calendar OAuth
 5. Set up Google Sheets credentials
-6. Set up Twilio credentials + AU number
+6. Set up MobileMessage credentials + AU number
 
 ### Phase 3 — Voice front-end (1–2 hours)
 1. Provision Vapi AU number
@@ -527,7 +527,7 @@ For Vyas's own sales funnel, $73–$185/mo is the operational cost. Compared to 
 
 ## 14. Open questions / risks
 
-1. **Vapi AU number availability.** Need to verify Vapi has AU numbers in stock; if not, fall back to Twilio AU number ported into Vapi.
+1. **Vapi AU number availability.** Need to verify Vapi has AU numbers in stock; if not, fall back to MobileMessage AU number ported into Vapi.
 2. **Voice latency on AU calls.** Vapi infrastructure is US-hosted; AU callers may notice latency. Mitigation: pick the lowest-latency model + voice combo, test on real calls before launch.
 3. **Compliance — Australian Privacy Principles.** Lead data + call recordings in Google Sheets. Acceptable for v1 (low-volume founder data) but needs proper Privacy Policy + consent disclosure on the call before launching ads at scale.
 4. **Meta ad approval.** "AI calls you" might trigger Meta ad review. Have B-version creative ready that doesn't lead with AI.

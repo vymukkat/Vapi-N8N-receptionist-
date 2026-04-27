@@ -4,13 +4,13 @@
 
 **Goal:** Build and ship Maya, the CallCover AI sales receptionist, capable of answering calls from Meta ads, qualifying emergency-plumber leads, and booking 20-minute discovery calls into Vyas's Google Calendar.
 
-**Architecture:** Vapi (voice front-end) handles speech, GPT-4.1 reasoning, ElevenLabs TTS, Deepgram STT. Vapi connects to n8n via MCP Server Trigger (SSE transport, Bearer auth) which exposes 4 deterministic backend tools: `log_lead`, `check_availability`, `book_meeting`, `end_of_call_report`. Data lives in Google Calendar + Google Sheets. SMS via Twilio AU.
+**Architecture:** Vapi (voice front-end) handles speech, GPT-4.1 reasoning, ElevenLabs TTS, Deepgram STT. Vapi connects to n8n via MCP Server Trigger (SSE transport, Bearer auth) which exposes 4 deterministic backend tools: `log_lead`, `check_availability`, `book_meeting`, `end_of_call_report`. Data lives in Google Calendar + Google Sheets. SMS via MobileMessage (Australian provider, $0.02/SMS, alphanumeric sender ID, no number rental).
 
 **Tech Stack:**
 - Vapi (voice orchestration)
 - n8n (Cloud trial → self-host later)
 - Google Calendar + Google Sheets
-- Twilio (SMS)
+- MobileMessage (SMS, AU)
 - ElevenLabs Turbo v2.5 (TTS), Deepgram (STT), GPT-4.1 (LLM)
 
 **Spec reference:** `docs/superpowers/specs/2026-04-24-callcover-ai-receptionist-design.md`
@@ -24,7 +24,7 @@ Before starting, you'll need accounts created (free tiers/trials are fine for v1
 - [ ] Vapi account (https://dashboard.vapi.ai)
 - [ ] n8n Cloud trial (https://app.n8n.cloud)
 - [ ] Google account with Calendar + Sheets enabled (Vyas's primary)
-- [ ] Twilio account with AU number capability (https://www.twilio.com/console)
+- [ ] MobileMessage account (https://mobilemessage.com.au) — alphanumeric sender ID set up to "CallCover"
 - [ ] ElevenLabs (auto-handled via Vapi if using their built-in integration)
 - [ ] OpenAI account (Vapi can pass-through; for v1, use Vapi-managed)
 - [ ] Stripe account (for billing — only needed before first paying client; not for v1 build)
@@ -116,10 +116,10 @@ VAPI_API_KEY=
 VAPI_PHONE_NUMBER_ID=
 VAPI_ASSISTANT_ID=
 
-# Twilio
-TWILIO_ACCOUNT_SID=
-TWILIO_AUTH_TOKEN=
-TWILIO_FROM_NUMBER=
+# MobileMessage (Basic Auth)
+MOBILEMESSAGE_USERNAME=
+MOBILEMESSAGE_PASSWORD=
+MOBILEMESSAGE_SENDER=CallCover
 
 # Google (handled via OAuth in n8n; no env vars needed)
 
@@ -139,7 +139,7 @@ AI voice receptionist for emergency plumbers (NSW + VIC).
 v1 sales receptionist for the CallCover business itself — takes inbound calls from Meta ads, qualifies leads, books 20-min discovery calls into Vyas's Google Calendar.
 
 ## Tech
-Vapi + n8n + Google Calendar/Sheets + Twilio.
+Vapi + n8n + Google Calendar/Sheets + MobileMessage.
 
 ## Build status
 See `docs/superpowers/plans/2026-04-24-callcover-implementation.md`.
@@ -559,43 +559,50 @@ Same pattern as Calendar — test with a scratch workflow node, then delete.
 
 ---
 
-### Task 2.4: Set up Twilio credential in n8n
+### Task 2.4: Set up MobileMessage HTTP credential in n8n
 
-- [ ] **Step 1: Get Twilio credentials**
+MobileMessage uses HTTP Basic Auth (no native n8n node). We use the HTTP Request node with a generic Basic Auth credential.
 
-Go to https://console.twilio.com → Account → API keys & tokens. Note:
-- Account SID
-- Auth Token
+- [ ] **Step 1: Get MobileMessage credentials**
 
-Save to `.env`:
+Log in at https://mobilemessage.com.au → API section. Note:
+- API Username
+- API Password (treat as a secret — same security level as a token)
 
-```bash
-TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxx
-TWILIO_AUTH_TOKEN=xxxxxxxxxxxxxxxx
-```
-
-- [ ] **Step 2: Provision a Twilio AU number**
-
-In Twilio Console: Phone Numbers → Buy a number → Country: Australia → SMS capability required. Cost: ~$1.50 USD/mo. Save the number to `.env`:
+Add to `.env`:
 
 ```bash
-TWILIO_FROM_NUMBER=+612XXXXXXXX
+MOBILEMESSAGE_USERNAME=...
+MOBILEMESSAGE_PASSWORD=...
 ```
+
+- [ ] **Step 2: Register a sender ID**
+
+In MobileMessage dashboard → Sender IDs → register an alphanumeric sender. Use "CallCover" (max 11 chars, no spaces). Wait for approval (usually instant). No phone number rental needed.
 
 - [ ] **Step 3: Create the n8n credential**
 
-In n8n: Credentials → New → "Twilio" → paste Account SID + Auth Token.
+In n8n: Credentials → New → search "HTTP Basic Auth" → name it "MobileMessage". Paste username + password.
 
-- [ ] **Step 4: Send a test SMS**
+- [ ] **Step 4: Send a test SMS via curl**
 
-Create a scratch workflow with a "Twilio — Send SMS" node:
-- From: your Twilio number
-- To: your personal mobile (`+61...`)
-- Message: "CallCover Twilio test"
+```bash
+source .env
+curl -sS -u "$MOBILEMESSAGE_USERNAME:$MOBILEMESSAGE_PASSWORD" \
+  -X POST https://api.mobilemessage.com.au/v1/messages \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"messages\": [{
+      \"to\": \"$VYAS_MOBILE\",
+      \"message\": \"CallCover MobileMessage test\",
+      \"sender\": \"$MOBILEMESSAGE_SENDER\"
+    }]
+  }" | jq .
+```
 
-Execute. Expected: SMS lands on your phone within 30 seconds.
+Expected: response with `status: "complete"` and `results[0].status: "success"`. SMS arrives on your phone within 30 seconds.
 
-- [ ] **Step 5: Delete the scratch workflow**
+If you get a 401, double-check username/password (re-copy carefully — no whitespace).
 
 ---
 
@@ -920,15 +927,40 @@ return [{
 - Match: `lead_id` = `{{ $('Function').first().json.lead_id }}`
 - Update: `status` = "booked", `booking_slot` = `{{ $('Function').first().json.slot_iso }}`, `calendar_event_id` = `{{ $('Google Calendar').first().json.id }}`
 
-**Node 5: Twilio — Send SMS to caller**
-- From: TWILIO_FROM_NUMBER
-- To: `{{ $('Function').first().json.caller_phone }}`
-- Message: `Hi {{ $('Function').first().json.name }}, your CallCover demo is booked for {{ $('Function').first().json.slot_human }}. Vyas will call this number then. Reply CANCEL or email vyas@callcover.com.au to reschedule.`
+**Node 5: HTTP Request — MobileMessage SMS to caller**
+- Method: POST
+- URL: `https://api.mobilemessage.com.au/v1/messages`
+- Authentication: Generic Credential Type → HTTP Basic Auth → "MobileMessage"
+- Send Headers: `Content-Type: application/json`
+- Send Body: JSON
+- Body:
+```json
+{
+  "messages": [{
+    "to": "={{ $('Function').first().json.caller_phone }}",
+    "message": "=Hi {{ $('Function').first().json.name }}, your CallCover demo is booked for {{ $('Function').first().json.slot_human }}. Vyas will call this number then. Reply CANCEL or email vyas@callcover.com.au to reschedule.",
+    "sender": "CallCover"
+  }]
+}
+```
 
-**Node 6: Twilio — Send SMS to Vyas**
-- From: TWILIO_FROM_NUMBER
-- To: VYAS_MOBILE
-- Message: `NEW BOOKING: {{ $('Function').first().json.name }} ({{ $('Function').first().json.trade }}, {{ $('Function').first().json.business_name }}, {{ $('Function').first().json.suburb }}). {{ $('Function').first().json.slot_human }}. Mobile: {{ $('Function').first().json.caller_phone }}.`
+**Node 6: HTTP Request — MobileMessage SMS to Vyas**
+- Method: POST
+- URL: `https://api.mobilemessage.com.au/v1/messages`
+- Authentication: same "MobileMessage" credential
+- Send Body: JSON
+- Body:
+```json
+{
+  "messages": [{
+    "to": "VYAS_MOBILE_FROM_ENV",
+    "message": "=NEW BOOKING: {{ $('Function').first().json.name }} ({{ $('Function').first().json.trade }}, {{ $('Function').first().json.business_name }}, {{ $('Function').first().json.suburb }}). {{ $('Function').first().json.slot_human }}. Mobile: {{ $('Function').first().json.caller_phone }}.",
+    "sender": "CallCover"
+  }]
+}
+```
+
+(Replace `VYAS_MOBILE_FROM_ENV` with your actual mobile in E.164 format, e.g. `+61412345678`. Or use n8n's environment variable feature `={{ $env.VYAS_MOBILE }}` if you've set it as an n8n env var.)
 
 **Node 7: Respond to Webhook**
 - Body: `{ "success": true, "calendar_event_id": "{{ $('Google Calendar').first().json.id }}" }`
@@ -1148,7 +1180,7 @@ VAPI_API_KEY=...
 - [ ] **Step 3: Provision an AU phone number**
 
 Phone Numbers → Buy → filter Australia. If none available, fall back to:
-- Buy a Twilio AU number → import to Vapi (Phone Numbers → Import → Twilio)
+- Buy a Vapi-supported provider number (Twilio Free Tier, Telnyx etc.) → import to Vapi (Phone Numbers → Import)
 
 Save the number ID:
 ```bash
@@ -1596,7 +1628,7 @@ Workflows → Import from File → upload each n8n-workflows/*.json.
 
 - [ ] **Step 5: Update credentials**
 
-Recreate Google Calendar, Sheets, Twilio creds. n8n credentials are encrypted — you can't transfer them, you re-create.
+Recreate Google Calendar, Sheets, and MobileMessage HTTP Basic Auth creds. n8n credentials are encrypted — you can't transfer them, you re-create.
 
 - [ ] **Step 6: Update `.env`**
 
