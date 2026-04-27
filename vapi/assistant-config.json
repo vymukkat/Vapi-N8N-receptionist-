@@ -1,108 +1,220 @@
 {
   "name": "Maya - CallCover",
+  "voice": {
+    "speed": 1.05,
+    "voiceId": "PLACEHOLDER_VOICE_ID",
+    "provider": "vapi",
+    "fillerInjectionEnabled": true
+  },
   "model": {
-    "provider": "openai",
-    "model": "gpt-4.1",
-    "temperature": 0.5,
-    "maxTokens": 100,
-    "messages": [
-      {
-        "role": "system",
-        "content": "PLACEHOLDER_SYSTEM_PROMPT"
-      }
-    ],
+    "model": "gpt-4o",
     "tools": [
       {
-        "type": "mcp",
+        "type": "function",
         "async": false,
         "server": {
-          "url": "PLACEHOLDER_MCP_URL",
-          "headers": {
-            "Authorization": "Bearer PLACEHOLDER_N8N_API_KEY"
-          }
+          "url": "PLACEHOLDER_LOG_LEAD_URL"
+        },
+        "function": {
+          "name": "log_lead",
+          "parameters": {
+            "type": "object",
+            "required": [
+              "caller_phone",
+              "name",
+              "business_name",
+              "trade",
+              "suburb"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Caller first name"
+              },
+              "trade": {
+                "type": "string",
+                "description": "Trade type: plumber, electrician, HVAC, or other"
+              },
+              "suburb": {
+                "type": "string",
+                "description": "Suburb where the business operates"
+              },
+              "caller_phone": {
+                "type": "string",
+                "description": "Caller phone number"
+              },
+              "business_name": {
+                "type": "string",
+                "description": "Caller's business name"
+              }
+            }
+          },
+          "description": "Log a new caller lead. Call this once you have captured the caller's name, business name, trade type, and suburb. Returns lead_id (LEAD-XXX format) and a repeat flag indicating if this caller has called before."
+        }
+      },
+      {
+        "type": "function",
+        "async": false,
+        "server": {
+          "url": "PLACEHOLDER_CHECK_AVAIL_URL"
+        },
+        "function": {
+          "name": "check_availability",
+          "parameters": {
+            "type": "object",
+            "required": [],
+            "properties": {
+              "from_date": {
+                "type": "string",
+                "description": "Optional ISO date YYYY-MM-DD to start search. Default tomorrow."
+              },
+              "days_ahead": {
+                "type": "number",
+                "description": "Optional days to search ahead. Default 14, max 30."
+              }
+            }
+          },
+          "description": "Get the next 5 open 20-minute slots in Vyas's calendar for a CallCover demo. Returns slots array with iso (machine format) and human (readable). Optional from_date and days_ahead."
+        }
+      },
+      {
+        "type": "function",
+        "async": false,
+        "server": {
+          "url": "PLACEHOLDER_BOOK_URL"
+        },
+        "function": {
+          "name": "book_meeting",
+          "parameters": {
+            "type": "object",
+            "required": [
+              "lead_id",
+              "slot_iso",
+              "caller_phone",
+              "name",
+              "business_name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Caller first name"
+              },
+              "trade": {
+                "type": "string",
+                "description": "Trade type"
+              },
+              "suburb": {
+                "type": "string",
+                "description": "Suburb"
+              },
+              "lead_id": {
+                "type": "string",
+                "description": "LEAD-XXX from log_lead earlier"
+              },
+              "slot_iso": {
+                "type": "string",
+                "description": "ISO datetime from check_availability slots[].iso"
+              },
+              "caller_phone": {
+                "type": "string",
+                "description": "Caller phone number"
+              },
+              "business_name": {
+                "type": "string",
+                "description": "Business name"
+              }
+            }
+          },
+          "description": "Book a CallCover demo into Vyas's calendar and send confirmation SMS. Call AFTER reading back the slot and the caller has confirmed. Returns success: true with calendar_event_id, OR success: false with reason: slot_taken."
         }
       },
       {
         "type": "transferCall",
         "async": false,
+        "function": {
+          "name": "transfer_to_vyas",
+          "description": "Transfer the call to Vyas's mobile when the caller explicitly asks to speak to a person, sounds frustrated, or requests a manager. The call rings Vyas's mobile; if he doesn't pick up within 20 seconds it returns transfer_failed."
+        },
         "destinations": [
           {
             "type": "number",
             "number": "PLACEHOLDER_VYAS_MOBILE",
             "message": "Connecting you to Vyas now."
           }
-        ],
-        "function": {
-          "name": "transfer_to_vyas",
-          "description": "Transfer the call to Vyas's mobile when the caller explicitly asks to speak to a person, sounds frustrated, or requests a manager. The call rings Vyas's mobile; if he doesn't pick up within 20 seconds it returns transfer_failed."
-        }
+        ]
       },
       {
         "type": "endCall",
         "async": false
       }
     ],
-    "knowledgeBase": {
-      "provider": "canonical",
-      "fileIds": ["PLACEHOLDER_KB_FILE_ID"]
-    }
+    "messages": [
+      {
+        "role": "system",
+        "content": "PLACEHOLDER_SYSTEM_PROMPT"
+      }
+    ],
+    "provider": "openai",
+    "maxTokens": 150,
+    "temperature": 0.5
   },
-  "voice": {
-    "provider": "vapi",
-    "voiceId": "Lily",
-    "speed": 1.05,
-    "fillerInjectionEnabled": true
-  },
-  "backgroundSound": "office",
+  "firstMessage": "Hi there! This is Maya, your AI receptionist at CallCover. Just a heads up, this call is recorded. So, what brings you in today?",
+  "voicemailMessage": "Hi, this is Maya from CallCover. Looks like I've reached your voicemail — happy to chat anytime, just give us a call back.",
+  "endCallMessage": "Thanks for calling CallCover. Talk soon.",
   "transcriber": {
-    "provider": "deepgram",
     "model": "nova-2",
     "language": "en-AU",
-    "endpointing": 500,
-    "keywords": [
-      "CallCover:5",
-      "Maya:5",
-      "Vyas:5",
-      "ServiceM8:3",
-      "Tradify:3",
-      "AroFlo:3",
-      "sparkie:3",
-      "callout:3",
-      "Parramatta:3",
-      "Cronulla:3",
-      "Footscray:3",
-      "Werribee:3",
-      "Newtown:3",
-      "Marrickville:3"
-    ]
+    "provider": "deepgram",
+    "endpointing": 300
   },
-  "voicemailDetection": {
-    "provider": "vapi",
-    "backoffPlan": {
-      "startAtSeconds": 5,
-      "frequencySeconds": 5,
-      "maxRetries": 3
-    },
-    "beepMaxAwaitSeconds": 10
-  },
-  "voicemailMessage": "Hi, this is Maya from CallCover. Looks like I've reached your voicemail — happy to chat anytime, just give us a call back.",
-  "firstMessage": "Hi, this is Maya from CallCover — quick heads up, I'm an AI receptionist and this call is recorded for quality. You called about our service for tradies. Can I grab your name?",
-  "endCallMessage": "Thanks for calling CallCover. Talk soon.",
-  "endCallPhrases": ["bye", "goodbye", "thanks see you"],
-  "serverUrl": "PLACEHOLDER_END_OF_CALL_WEBHOOK_URL",
-  "serverMessages": ["end-of-call-report"],
+  "silenceTimeoutSeconds": 30,
+  "serverMessages": [
+    "end-of-call-report"
+  ],
+  "serverUrl": "https://vymukkat.app.n8n.cloud/webhook/end-of-call-report",
+  "endCallPhrases": [
+    "bye",
+    "goodbye",
+    "thanks see you"
+  ],
+  "maxDurationSeconds": 600,
+  "backgroundSound": "off",
   "analysisPlan": {
     "summaryPrompt": "Summarise the call in 2-3 sentences. Focus on what the caller asked for and what was agreed. Note if a transfer was attempted.",
     "structuredDataPrompt": "Extract: outcome (one of: BOOKED, LEAD-ONLY, HANGUP, NOT-FIT, TRANSFERRED) and lead_id (the LEAD-XXX returned by log_lead during the call, or empty string if none).",
     "structuredDataSchema": {
       "type": "object",
+      "required": [
+        "outcome",
+        "lead_id"
+      ],
       "properties": {
-        "outcome": { "type": "string", "enum": ["BOOKED", "LEAD-ONLY", "HANGUP", "NOT-FIT", "TRANSFERRED"] },
-        "lead_id": { "type": "string" }
-      },
-      "required": ["outcome", "lead_id"]
+        "lead_id": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "BOOKED",
+            "LEAD-ONLY",
+            "HANGUP",
+            "NOT-FIT",
+            "TRANSFERRED"
+          ]
+        }
+      }
     }
   },
+  "voicemailDetection": {
+    "provider": "vapi",
+    "backoffPlan": {
+      "maxRetries": 3,
+      "startAtSeconds": 5,
+      "frequencySeconds": 5
+    },
+    "beepMaxAwaitSeconds": 10
+  },
+  "backgroundDenoisingEnabled": true,
   "startSpeakingPlan": {
     "waitSeconds": 0.4,
     "smartEndpointingPlan": {
@@ -111,10 +223,12 @@
   },
   "stopSpeakingPlan": {
     "numWords": 2,
-    "voiceSeconds": 0.5,
+    "voiceSeconds": 0.2,
     "backoffSeconds": 1
   },
-  "silenceTimeoutSeconds": 30,
-  "maxDurationSeconds": 600,
-  "backgroundDenoisingEnabled": true
+  "server": {
+    "url": "https://vymukkat.app.n8n.cloud/webhook/end-of-call-report",
+    "timeoutSeconds": 20
+  },
+  "isServerUrlSecretSet": false
 }

@@ -25,7 +25,6 @@ WEBHOOK_URL="${N8N_BASE_URL}/webhook/end-of-call-report"
 jq --arg prompt "$(cat prompts/maya-system-prompt-v1.md)" \
    --arg mcp "$N8N_MCP_PRODUCTION_URL" \
    --arg apikey "$N8N_API_KEY" \
-   --arg kbid "$VAPI_KB_FILE_ID" \
    --arg voice "$VAPI_VOICE_ID" \
    --arg webhook "$WEBHOOK_URL" \
    --arg mobile "$VYAS_MOBILE" \
@@ -33,7 +32,7 @@ jq --arg prompt "$(cat prompts/maya-system-prompt-v1.md)" \
    | .model.tools[0].server.url = $mcp
    | .model.tools[0].server.headers.Authorization = ("Bearer " + $apikey)
    | .model.tools[1].destinations[0].number = $mobile
-   | .model.knowledgeBase.fileIds = [$kbid]
+   | del(.model.knowledgeBase)
    | .voice.voiceId = $voice
    | .serverUrl = $webhook' \
    vapi/assistant-config.json > vapi/assistant-config.deploy.json
