@@ -7,7 +7,7 @@
     "fillerInjectionEnabled": true
   },
   "model": {
-    "model": "gpt-4o",
+    "model": "gpt-4o-mini",
     "tools": [
       {
         "type": "function",
@@ -230,5 +230,5 @@
     "url": "https://vymukkat.app.n8n.cloud/webhook/end-of-call-report",
     "timeoutSeconds": 20
   },
-  "isServerUrlSecretSet": false
+  "backgroundDenoisingEnabled": true
 }

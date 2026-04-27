@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-04-27T06:12:08.502Z",
+  "updatedAt": "2026-04-27T09:31:48.489Z",
   "createdAt": "2026-04-27T05:41:24.085Z",
   "id": "KWXg3NZ2c6JwJPhW",
   "name": "log_lead",
@@ -56,7 +56,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Read all existing leads from previous node\nconst all = $input.all();\nconst existing = all.map(i => i.json).filter(r => r && r.lead_id);\n\n// Webhook body comes from the Webhook node\nconst body = $('Webhook').first().json.body || {};\n\n// Normalize Australian phone numbers to E.164 (+61...)\nfunction normPhone(p) {\n  if (p === null || p === undefined) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\n// Strip to digits-only for matching (Sheets stores phones as numeric)\nfunction digitsOnly(p) {\n  if (p === null || p === undefined) return '';\n  return String(p).replace(/[^0-9]/g, '');\n}\n\nconst phone = normPhone(body.caller_phone);\nconst phoneDigits = digitsOnly(phone);\n\n// Repeat caller check (digits-only comparison)\nconst prior = existing.find(r => digitsOnly(r.caller_phone) === phoneDigits && phoneDigits !== '');\nif (prior) {\n  return [{ json: { is_new: false, lead_id: prior.lead_id, repeat: true,\n    prior_status: prior.status || 'unknown', caller_phone: phone, name: prior.name || body.name } }];\n}\n\n// New caller - generate lead_id\nconst next = String(existing.length + 1).padStart(3, '0');\nconst lead_id = `LEAD-${next}`;\nreturn [{\n  json: {\n    is_new: true,\n    lead_id, repeat: false,\n    timestamp: new Date().toISOString(),\n    // Prefix with apostrophe so Sheets stores phone as TEXT not number\n    caller_phone: \"'\" + phone,\n    name: body.name || '',\n    business_name: body.business_name || '',\n    trade: body.trade || '',\n    suburb: body.suburb || '',\n    status: 'new',\n    booking_slot: '',\n    calendar_event_id: '',\n    reminder_sent: '',\n    notes: ''\n  }\n}];"
+        "jsCode": "// Read all existing leads from previous node\nconst all = $input.all();\nconst existing = all.map(i => i.json).filter(r => r && r.lead_id);\n\n// Parse Vapi tool-call format if present, else direct body\nconst rawBody = $('Webhook').first().json.body || {};\nconst tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\nconst toolCallId = tc ? tc.id : null;\nlet body;\nif (tc && tc.function && tc.function.arguments) {\n  body = typeof tc.function.arguments === 'string'\n    ? JSON.parse(tc.function.arguments)\n    : tc.function.arguments;\n} else {\n  body = rawBody;\n}\n// Vapi often has caller number in message.customer.number\nif (!body.caller_phone && rawBody.message && rawBody.message.customer) {\n  body.caller_phone = rawBody.message.customer.number;\n}\n\nfunction normPhone(p) {\n  if (p === null || p === undefined) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\nfunction digitsOnly(p) {\n  if (p === null || p === undefined) return '';\n  return String(p).replace(/[^0-9]/g, '');\n}\n\nconst phone = normPhone(body.caller_phone);\nconst phoneDigits = digitsOnly(phone);\n\nconst prior = existing.find(r => digitsOnly(r.caller_phone) === phoneDigits && phoneDigits !== '');\nif (prior) {\n  return [{ json: { is_new: false, lead_id: prior.lead_id, repeat: true,\n    toolCallId, prior_status: prior.status || 'unknown', caller_phone: phone, name: prior.name || body.name } }];\n}\n\nconst next = String(existing.length + 1).padStart(3, '0');\nconst lead_id = `LEAD-${next}`;\nreturn [{\n  json: {\n    is_new: true,\n    lead_id, repeat: false, toolCallId,\n    timestamp: new Date().toISOString(),\n    caller_phone: \"'\" + phone,\n    name: body.name || '',\n    business_name: body.business_name || '',\n    trade: body.trade || '',\n    suburb: body.suburb || '',\n    status: 'new',\n    booking_slot: '',\n    calendar_event_id: '',\n    reminder_sent: '',\n    notes: ''\n  }\n}];"
       },
       "id": "node-decide",
       "name": "Decide & generate ID",
@@ -150,7 +150,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { success: true, lead_id: $('Decide & generate ID').first().json.lead_id, repeat: $('Decide & generate ID').first().json.repeat } }}",
+        "responseBody": "={{ { results: [{ toolCallId: $('Decide & generate ID').first().json.toolCallId, result: ('lead_id=' + $('Decide & generate ID').first().json.lead_id + '; repeat=' + $('Decide & generate ID').first().json.repeat) }] } }}",
         "options": {}
       },
       "id": "node-respond",
@@ -233,9 +233,9 @@
   "staticData": null,
   "meta": null,
   "pinData": null,
-  "versionId": "5798f9c8-8743-43ca-902c-ed30c3ed1575",
-  "activeVersionId": "5798f9c8-8743-43ca-902c-ed30c3ed1575",
-  "versionCounter": 13,
+  "versionId": "ca49a6eb-f2f3-43af-919b-43b4c82c8e3d",
+  "activeVersionId": "ca49a6eb-f2f3-43af-919b-43b4c82c8e3d",
+  "versionCounter": 18,
   "triggerCount": 1,
   "shared": [
     {
@@ -258,9 +258,9 @@
   ],
   "tags": [],
   "activeVersion": {
-    "updatedAt": "2026-04-27T06:12:08.503Z",
-    "createdAt": "2026-04-27T06:12:08.503Z",
-    "versionId": "5798f9c8-8743-43ca-902c-ed30c3ed1575",
+    "updatedAt": "2026-04-27T09:31:48.490Z",
+    "createdAt": "2026-04-27T09:31:48.490Z",
+    "versionId": "ca49a6eb-f2f3-43af-919b-43b4c82c8e3d",
     "workflowId": "KWXg3NZ2c6JwJPhW",
     "nodes": [
       {
@@ -312,7 +312,7 @@
       },
       {
         "parameters": {
-          "jsCode": "// Read all existing leads from previous node\nconst all = $input.all();\nconst existing = all.map(i => i.json).filter(r => r && r.lead_id);\n\n// Webhook body comes from the Webhook node\nconst body = $('Webhook').first().json.body || {};\n\n// Normalize Australian phone numbers to E.164 (+61...)\nfunction normPhone(p) {\n  if (p === null || p === undefined) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\n// Strip to digits-only for matching (Sheets stores phones as numeric)\nfunction digitsOnly(p) {\n  if (p === null || p === undefined) return '';\n  return String(p).replace(/[^0-9]/g, '');\n}\n\nconst phone = normPhone(body.caller_phone);\nconst phoneDigits = digitsOnly(phone);\n\n// Repeat caller check (digits-only comparison)\nconst prior = existing.find(r => digitsOnly(r.caller_phone) === phoneDigits && phoneDigits !== '');\nif (prior) {\n  return [{ json: { is_new: false, lead_id: prior.lead_id, repeat: true,\n    prior_status: prior.status || 'unknown', caller_phone: phone, name: prior.name || body.name } }];\n}\n\n// New caller - generate lead_id\nconst next = String(existing.length + 1).padStart(3, '0');\nconst lead_id = `LEAD-${next}`;\nreturn [{\n  json: {\n    is_new: true,\n    lead_id, repeat: false,\n    timestamp: new Date().toISOString(),\n    // Prefix with apostrophe so Sheets stores phone as TEXT not number\n    caller_phone: \"'\" + phone,\n    name: body.name || '',\n    business_name: body.business_name || '',\n    trade: body.trade || '',\n    suburb: body.suburb || '',\n    status: 'new',\n    booking_slot: '',\n    calendar_event_id: '',\n    reminder_sent: '',\n    notes: ''\n  }\n}];"
+          "jsCode": "// Read all existing leads from previous node\nconst all = $input.all();\nconst existing = all.map(i => i.json).filter(r => r && r.lead_id);\n\n// Parse Vapi tool-call format if present, else direct body\nconst rawBody = $('Webhook').first().json.body || {};\nconst tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\nconst toolCallId = tc ? tc.id : null;\nlet body;\nif (tc && tc.function && tc.function.arguments) {\n  body = typeof tc.function.arguments === 'string'\n    ? JSON.parse(tc.function.arguments)\n    : tc.function.arguments;\n} else {\n  body = rawBody;\n}\n// Vapi often has caller number in message.customer.number\nif (!body.caller_phone && rawBody.message && rawBody.message.customer) {\n  body.caller_phone = rawBody.message.customer.number;\n}\n\nfunction normPhone(p) {\n  if (p === null || p === undefined) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\nfunction digitsOnly(p) {\n  if (p === null || p === undefined) return '';\n  return String(p).replace(/[^0-9]/g, '');\n}\n\nconst phone = normPhone(body.caller_phone);\nconst phoneDigits = digitsOnly(phone);\n\nconst prior = existing.find(r => digitsOnly(r.caller_phone) === phoneDigits && phoneDigits !== '');\nif (prior) {\n  return [{ json: { is_new: false, lead_id: prior.lead_id, repeat: true,\n    toolCallId, prior_status: prior.status || 'unknown', caller_phone: phone, name: prior.name || body.name } }];\n}\n\nconst next = String(existing.length + 1).padStart(3, '0');\nconst lead_id = `LEAD-${next}`;\nreturn [{\n  json: {\n    is_new: true,\n    lead_id, repeat: false, toolCallId,\n    timestamp: new Date().toISOString(),\n    caller_phone: \"'\" + phone,\n    name: body.name || '',\n    business_name: body.business_name || '',\n    trade: body.trade || '',\n    suburb: body.suburb || '',\n    status: 'new',\n    booking_slot: '',\n    calendar_event_id: '',\n    reminder_sent: '',\n    notes: ''\n  }\n}];"
         },
         "id": "node-decide",
         "name": "Decide & generate ID",
@@ -406,7 +406,7 @@
       {
         "parameters": {
           "respondWith": "json",
-          "responseBody": "={{ { success: true, lead_id: $('Decide & generate ID').first().json.lead_id, repeat: $('Decide & generate ID').first().json.repeat } }}",
+          "responseBody": "={{ { results: [{ toolCallId: $('Decide & generate ID').first().json.toolCallId, result: ('lead_id=' + $('Decide & generate ID').first().json.lead_id + '; repeat=' + $('Decide & generate ID').first().json.repeat) }] } }}",
           "options": {}
         },
         "id": "node-respond",
@@ -489,34 +489,34 @@
     "autosaved": false,
     "workflowPublishHistory": [
       {
-        "createdAt": "2026-04-27T06:12:08.758Z",
-        "id": 7,
+        "createdAt": "2026-04-27T09:31:48.795Z",
+        "id": 26,
         "workflowId": "KWXg3NZ2c6JwJPhW",
-        "versionId": "5798f9c8-8743-43ca-902c-ed30c3ed1575",
+        "versionId": "ca49a6eb-f2f3-43af-919b-43b4c82c8e3d",
         "event": "activated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T06:12:09.393Z",
-        "id": 9,
+        "createdAt": "2026-04-27T09:31:50.171Z",
+        "id": 28,
         "workflowId": "KWXg3NZ2c6JwJPhW",
-        "versionId": "5798f9c8-8743-43ca-902c-ed30c3ed1575",
+        "versionId": "ca49a6eb-f2f3-43af-919b-43b4c82c8e3d",
         "event": "activated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T06:12:08.643Z",
-        "id": 6,
+        "createdAt": "2026-04-27T09:31:48.670Z",
+        "id": 25,
         "workflowId": "KWXg3NZ2c6JwJPhW",
-        "versionId": "5798f9c8-8743-43ca-902c-ed30c3ed1575",
+        "versionId": "ca49a6eb-f2f3-43af-919b-43b4c82c8e3d",
         "event": "deactivated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T06:12:09.271Z",
-        "id": 8,
+        "createdAt": "2026-04-27T09:31:50.056Z",
+        "id": 27,
         "workflowId": "KWXg3NZ2c6JwJPhW",
-        "versionId": "5798f9c8-8743-43ca-902c-ed30c3ed1575",
+        "versionId": "ca49a6eb-f2f3-43af-919b-43b4c82c8e3d",
         "event": "deactivated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       }

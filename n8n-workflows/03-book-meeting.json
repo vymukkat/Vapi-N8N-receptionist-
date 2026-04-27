@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-04-27T06:17:38.802Z",
+  "updatedAt": "2026-04-27T09:31:53.593Z",
   "createdAt": "2026-04-27T06:14:30.174Z",
   "id": "0C4eQZNhKPtYpjO4",
   "name": "book_meeting",
@@ -26,7 +26,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const body = $input.first().json.body || {};\nconst slotIso = body.slot_iso;\nif (!slotIso || !body.lead_id || !body.caller_phone) {\n  throw new Error('Missing required fields: slot_iso, lead_id, caller_phone');\n}\nconst slotEnd = new Date(new Date(slotIso).getTime() + 20 * 60000).toISOString();\nfunction normPhone(p) {\n  if (p === null || p === undefined) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\nconst phone = normPhone(body.caller_phone);\nconst opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\nconst slotHuman = new Intl.DateTimeFormat('en-AU', opts).format(new Date(slotIso)) + ' AEST';\nreturn [{ json: {\n  lead_id: body.lead_id,\n  slot_iso: slotIso,\n  slot_end_iso: slotEnd,\n  slot_human: slotHuman,\n  caller_phone: phone,\n  name: body.name || '',\n  business_name: body.business_name || '',\n  trade: body.trade || '',\n  suburb: body.suburb || ''\n}}];"
+        "jsCode": "// Parse Vapi tool-call format\nconst rawBody = $input.first().json.body || {};\nconst tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\nconst toolCallId = tc ? tc.id : null;\nlet body;\nif (tc && tc.function && tc.function.arguments) {\n  body = typeof tc.function.arguments === 'string'\n    ? JSON.parse(tc.function.arguments) : tc.function.arguments;\n} else { body = rawBody; }\n// Vapi caller number fallback\nif (!body.caller_phone && rawBody.message && rawBody.message.customer) {\n  body.caller_phone = rawBody.message.customer.number;\n}\nconst slotIso = body.slot_iso;\nif (!slotIso || !body.lead_id || !body.caller_phone) {\n  throw new Error('Missing required fields: slot_iso, lead_id, caller_phone');\n}\nconst slotEnd = new Date(new Date(slotIso).getTime() + 20 * 60000).toISOString();\nfunction normPhone(p) {\n  if (p === null || p === undefined) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\nconst phone = normPhone(body.caller_phone);\nconst opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\nconst slotHuman = new Intl.DateTimeFormat('en-AU', opts).format(new Date(slotIso)) + ' AEST';\nreturn [{ json: {\n  toolCallId,\n  lead_id: body.lead_id,\n  slot_iso: slotIso,\n  slot_end_iso: slotEnd,\n  slot_human: slotHuman,\n  caller_phone: phone,\n  name: body.name || '',\n  business_name: body.business_name || '',\n  trade: body.trade || '',\n  suburb: body.suburb || ''\n}}];"
       },
       "id": "node-prep",
       "name": "Prep + format",
@@ -376,7 +376,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { success: true, calendar_event_id: $('Create calendar event').first().json.id } }}",
+        "responseBody": "={{ { results: [{ toolCallId: $('Prep + format').first().json.toolCallId, result: ('booked: calendar_event_id=' + $('Create calendar event').first().json.id + '. SMS sent to caller and to specialist.') }] } }}",
         "options": {}
       },
       "id": "node-respond-success",
@@ -391,7 +391,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { success: false, reason: 'slot_taken' } }}",
+        "responseBody": "={{ { results: [{ toolCallId: $('Prep + format').first().json.toolCallId, result: 'slot_taken: another caller booked this slot just now. Please offer different slots.' }] } }}",
         "options": {}
       },
       "id": "node-respond-taken",
@@ -518,9 +518,9 @@
   "staticData": null,
   "meta": null,
   "pinData": null,
-  "versionId": "2f67b513-2784-497d-8c8c-7ea8f8823cd5",
-  "activeVersionId": "2f67b513-2784-497d-8c8c-7ea8f8823cd5",
-  "versionCounter": 13,
+  "versionId": "3f54658d-3a04-4ce6-b3d3-d03e00ef71bf",
+  "activeVersionId": "3f54658d-3a04-4ce6-b3d3-d03e00ef71bf",
+  "versionCounter": 18,
   "triggerCount": 1,
   "shared": [
     {
@@ -543,9 +543,9 @@
   ],
   "tags": [],
   "activeVersion": {
-    "updatedAt": "2026-04-27T06:17:38.803Z",
-    "createdAt": "2026-04-27T06:17:38.803Z",
-    "versionId": "2f67b513-2784-497d-8c8c-7ea8f8823cd5",
+    "updatedAt": "2026-04-27T09:31:53.594Z",
+    "createdAt": "2026-04-27T09:31:53.594Z",
+    "versionId": "3f54658d-3a04-4ce6-b3d3-d03e00ef71bf",
     "workflowId": "0C4eQZNhKPtYpjO4",
     "nodes": [
       {
@@ -567,7 +567,7 @@
       },
       {
         "parameters": {
-          "jsCode": "const body = $input.first().json.body || {};\nconst slotIso = body.slot_iso;\nif (!slotIso || !body.lead_id || !body.caller_phone) {\n  throw new Error('Missing required fields: slot_iso, lead_id, caller_phone');\n}\nconst slotEnd = new Date(new Date(slotIso).getTime() + 20 * 60000).toISOString();\nfunction normPhone(p) {\n  if (p === null || p === undefined) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\nconst phone = normPhone(body.caller_phone);\nconst opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\nconst slotHuman = new Intl.DateTimeFormat('en-AU', opts).format(new Date(slotIso)) + ' AEST';\nreturn [{ json: {\n  lead_id: body.lead_id,\n  slot_iso: slotIso,\n  slot_end_iso: slotEnd,\n  slot_human: slotHuman,\n  caller_phone: phone,\n  name: body.name || '',\n  business_name: body.business_name || '',\n  trade: body.trade || '',\n  suburb: body.suburb || ''\n}}];"
+          "jsCode": "// Parse Vapi tool-call format\nconst rawBody = $input.first().json.body || {};\nconst tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\nconst toolCallId = tc ? tc.id : null;\nlet body;\nif (tc && tc.function && tc.function.arguments) {\n  body = typeof tc.function.arguments === 'string'\n    ? JSON.parse(tc.function.arguments) : tc.function.arguments;\n} else { body = rawBody; }\n// Vapi caller number fallback\nif (!body.caller_phone && rawBody.message && rawBody.message.customer) {\n  body.caller_phone = rawBody.message.customer.number;\n}\nconst slotIso = body.slot_iso;\nif (!slotIso || !body.lead_id || !body.caller_phone) {\n  throw new Error('Missing required fields: slot_iso, lead_id, caller_phone');\n}\nconst slotEnd = new Date(new Date(slotIso).getTime() + 20 * 60000).toISOString();\nfunction normPhone(p) {\n  if (p === null || p === undefined) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\nconst phone = normPhone(body.caller_phone);\nconst opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\nconst slotHuman = new Intl.DateTimeFormat('en-AU', opts).format(new Date(slotIso)) + ' AEST';\nreturn [{ json: {\n  toolCallId,\n  lead_id: body.lead_id,\n  slot_iso: slotIso,\n  slot_end_iso: slotEnd,\n  slot_human: slotHuman,\n  caller_phone: phone,\n  name: body.name || '',\n  business_name: body.business_name || '',\n  trade: body.trade || '',\n  suburb: body.suburb || ''\n}}];"
         },
         "id": "node-prep",
         "name": "Prep + format",
@@ -917,7 +917,7 @@
       {
         "parameters": {
           "respondWith": "json",
-          "responseBody": "={{ { success: true, calendar_event_id: $('Create calendar event').first().json.id } }}",
+          "responseBody": "={{ { results: [{ toolCallId: $('Prep + format').first().json.toolCallId, result: ('booked: calendar_event_id=' + $('Create calendar event').first().json.id + '. SMS sent to caller and to specialist.') }] } }}",
           "options": {}
         },
         "id": "node-respond-success",
@@ -932,7 +932,7 @@
       {
         "parameters": {
           "respondWith": "json",
-          "responseBody": "={{ { success: false, reason: 'slot_taken' } }}",
+          "responseBody": "={{ { results: [{ toolCallId: $('Prep + format').first().json.toolCallId, result: 'slot_taken: another caller booked this slot just now. Please offer different slots.' }] } }}",
           "options": {}
         },
         "id": "node-respond-taken",
@@ -1059,34 +1059,34 @@
     "autosaved": false,
     "workflowPublishHistory": [
       {
-        "createdAt": "2026-04-27T06:17:39.046Z",
-        "id": 17,
+        "createdAt": "2026-04-27T09:31:53.836Z",
+        "id": 34,
         "workflowId": "0C4eQZNhKPtYpjO4",
-        "versionId": "2f67b513-2784-497d-8c8c-7ea8f8823cd5",
+        "versionId": "3f54658d-3a04-4ce6-b3d3-d03e00ef71bf",
         "event": "activated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T06:17:39.663Z",
-        "id": 19,
+        "createdAt": "2026-04-27T09:31:54.406Z",
+        "id": 36,
         "workflowId": "0C4eQZNhKPtYpjO4",
-        "versionId": "2f67b513-2784-497d-8c8c-7ea8f8823cd5",
+        "versionId": "3f54658d-3a04-4ce6-b3d3-d03e00ef71bf",
         "event": "activated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T06:17:38.928Z",
-        "id": 16,
+        "createdAt": "2026-04-27T09:31:53.717Z",
+        "id": 33,
         "workflowId": "0C4eQZNhKPtYpjO4",
-        "versionId": "2f67b513-2784-497d-8c8c-7ea8f8823cd5",
+        "versionId": "3f54658d-3a04-4ce6-b3d3-d03e00ef71bf",
         "event": "deactivated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T06:17:39.537Z",
-        "id": 18,
+        "createdAt": "2026-04-27T09:31:54.285Z",
+        "id": 35,
         "workflowId": "0C4eQZNhKPtYpjO4",
-        "versionId": "2f67b513-2784-497d-8c8c-7ea8f8823cd5",
+        "versionId": "3f54658d-3a04-4ce6-b3d3-d03e00ef71bf",
         "event": "deactivated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       }

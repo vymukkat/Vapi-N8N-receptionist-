@@ -151,9 +151,22 @@ def workflow_log_lead(env: dict) -> dict:
                         "// Read all existing leads from previous node\n"
                         "const all = $input.all();\n"
                         "const existing = all.map(i => i.json).filter(r => r && r.lead_id);\n\n"
-                        "// Webhook body comes from the Webhook node\n"
-                        "const body = $('Webhook').first().json.body || {};\n\n"
-                        "// Normalize Australian phone numbers to E.164 (+61...)\n"
+                        "// Parse Vapi tool-call format if present, else direct body\n"
+                        "const rawBody = $('Webhook').first().json.body || {};\n"
+                        "const tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\n"
+                        "const toolCallId = tc ? tc.id : null;\n"
+                        "let body;\n"
+                        "if (tc && tc.function && tc.function.arguments) {\n"
+                        "  body = typeof tc.function.arguments === 'string'\n"
+                        "    ? JSON.parse(tc.function.arguments)\n"
+                        "    : tc.function.arguments;\n"
+                        "} else {\n"
+                        "  body = rawBody;\n"
+                        "}\n"
+                        "// Vapi often has caller number in message.customer.number\n"
+                        "if (!body.caller_phone && rawBody.message && rawBody.message.customer) {\n"
+                        "  body.caller_phone = rawBody.message.customer.number;\n"
+                        "}\n\n"
                         "function normPhone(p) {\n"
                         "  if (p === null || p === undefined) return '';\n"
                         "  let s = String(p).replace(/[^0-9+]/g, '');\n"
@@ -162,28 +175,24 @@ def workflow_log_lead(env: dict) -> dict:
                         "  if (s.startsWith('0')) return '+61' + s.slice(1);\n"
                         "  return '+' + s;\n"
                         "}\n"
-                        "// Strip to digits-only for matching (Sheets stores phones as numeric)\n"
                         "function digitsOnly(p) {\n"
                         "  if (p === null || p === undefined) return '';\n"
                         "  return String(p).replace(/[^0-9]/g, '');\n"
                         "}\n\n"
                         "const phone = normPhone(body.caller_phone);\n"
                         "const phoneDigits = digitsOnly(phone);\n\n"
-                        "// Repeat caller check (digits-only comparison)\n"
                         "const prior = existing.find(r => digitsOnly(r.caller_phone) === phoneDigits && phoneDigits !== '');\n"
                         "if (prior) {\n"
                         "  return [{ json: { is_new: false, lead_id: prior.lead_id, repeat: true,\n"
-                        "    prior_status: prior.status || 'unknown', caller_phone: phone, name: prior.name || body.name } }];\n"
+                        "    toolCallId, prior_status: prior.status || 'unknown', caller_phone: phone, name: prior.name || body.name } }];\n"
                         "}\n\n"
-                        "// New caller - generate lead_id\n"
                         "const next = String(existing.length + 1).padStart(3, '0');\n"
                         "const lead_id = `LEAD-${next}`;\n"
                         "return [{\n"
                         "  json: {\n"
                         "    is_new: true,\n"
-                        "    lead_id, repeat: false,\n"
+                        "    lead_id, repeat: false, toolCallId,\n"
                         "    timestamp: new Date().toISOString(),\n"
-                        "    // Prefix with apostrophe so Sheets stores phone as TEXT not number\n"
                         "    caller_phone: \"'\" + phone,\n"
                         "    name: body.name || '',\n"
                         "    business_name: body.business_name || '',\n"
@@ -264,7 +273,7 @@ def workflow_log_lead(env: dict) -> dict:
             {
                 "parameters": {
                     "respondWith": "json",
-                    "responseBody": "={{ { success: true, lead_id: $('Decide & generate ID').first().json.lead_id, repeat: $('Decide & generate ID').first().json.repeat } }}",
+                    "responseBody": "={{ { results: [{ toolCallId: $('Decide & generate ID').first().json.toolCallId, result: ('lead_id=' + $('Decide & generate ID').first().json.lead_id + '; repeat=' + $('Decide & generate ID').first().json.repeat) }] } }}",
                     "options": {}
                 },
                 "id": "node-respond",
@@ -308,7 +317,15 @@ def workflow_check_availability(env: dict) -> dict:
             {
                 "parameters": {
                     "jsCode": (
-                        "const body = $input.first().json.body || {};\n"
+                        "// Parse Vapi tool-call format\n"
+                        "const rawBody = $input.first().json.body || {};\n"
+                        "const tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\n"
+                        "const toolCallId = tc ? tc.id : null;\n"
+                        "let body;\n"
+                        "if (tc && tc.function && tc.function.arguments) {\n"
+                        "  body = typeof tc.function.arguments === 'string'\n"
+                        "    ? JSON.parse(tc.function.arguments) : tc.function.arguments;\n"
+                        "} else { body = rawBody; }\n"
                         "const fromDate = body.from_date ? new Date(body.from_date) : new Date(Date.now() + 86400000);\n"
                         "fromDate.setUTCHours(0, 0, 0, 0);\n"
                         "const daysAhead = Math.min(body.days_ahead || 14, 30);\n"
@@ -337,7 +354,7 @@ def workflow_check_availability(env: dict) -> dict:
                         "// Compute window for calendar query\n"
                         "const queryFrom = slots.length ? slots[0].start_iso : new Date().toISOString();\n"
                         "const queryTo = slots.length ? slots[slots.length - 1].end_iso : new Date(Date.now() + 30 * 86400000).toISOString();\n"
-                        "return [{ json: { slots, queryFrom, queryTo } }];"
+                        "return [{ json: { slots, queryFrom, queryTo, toolCallId } }];"
                     )
                 },
                 "id": "node-gen-slots",
@@ -393,7 +410,11 @@ def workflow_check_availability(env: dict) -> dict:
                         "    return eStart < sEnd && eEnd > sStart;\n"
                         "  });\n"
                         "}).slice(0, 5);\n\n"
-                        "return [{ json: { slots: free.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) })) } }];"
+                        "const toolCallId = $('Generate slots').first().json.toolCallId;\n"
+                        "const slotsOut = free.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) }));\n"
+                        "// Build readable string for the LLM\n"
+                        "const resultStr = slotsOut.length ? slotsOut.map((s,i) => `${i+1}. ${s.human} (iso=${s.iso})`).join('; ') : 'No slots available in the requested window.';\n"
+                        "return [{ json: { slots: slotsOut, toolCallId, resultStr } }];"
                     )
                 },
                 "id": "node-filter",
@@ -405,7 +426,7 @@ def workflow_check_availability(env: dict) -> dict:
             {
                 "parameters": {
                     "respondWith": "json",
-                    "responseBody": "={{ $json }}",
+                    "responseBody": "={{ { results: [{ toolCallId: $json.toolCallId, result: $json.resultStr }] } }}",
                     "options": {}
                 },
                 "id": "node-respond",
@@ -445,7 +466,19 @@ def workflow_book_meeting(env: dict) -> dict:
             {
                 "parameters": {
                     "jsCode": (
-                        "const body = $input.first().json.body || {};\n"
+                        "// Parse Vapi tool-call format\n"
+                        "const rawBody = $input.first().json.body || {};\n"
+                        "const tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\n"
+                        "const toolCallId = tc ? tc.id : null;\n"
+                        "let body;\n"
+                        "if (tc && tc.function && tc.function.arguments) {\n"
+                        "  body = typeof tc.function.arguments === 'string'\n"
+                        "    ? JSON.parse(tc.function.arguments) : tc.function.arguments;\n"
+                        "} else { body = rawBody; }\n"
+                        "// Vapi caller number fallback\n"
+                        "if (!body.caller_phone && rawBody.message && rawBody.message.customer) {\n"
+                        "  body.caller_phone = rawBody.message.customer.number;\n"
+                        "}\n"
                         "const slotIso = body.slot_iso;\n"
                         "if (!slotIso || !body.lead_id || !body.caller_phone) {\n"
                         "  throw new Error('Missing required fields: slot_iso, lead_id, caller_phone');\n"
@@ -463,6 +496,7 @@ def workflow_book_meeting(env: dict) -> dict:
                         "const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n"
                         "const slotHuman = new Intl.DateTimeFormat('en-AU', opts).format(new Date(slotIso)) + ' AEST';\n"
                         "return [{ json: {\n"
+                        "  toolCallId,\n"
                         "  lead_id: body.lead_id,\n"
                         "  slot_iso: slotIso,\n"
                         "  slot_end_iso: slotEnd,\n"
@@ -693,7 +727,7 @@ def workflow_book_meeting(env: dict) -> dict:
             {
                 "parameters": {
                     "respondWith": "json",
-                    "responseBody": "={{ { success: true, calendar_event_id: $('Create calendar event').first().json.id } }}",
+                    "responseBody": "={{ { results: [{ toolCallId: $('Prep + format').first().json.toolCallId, result: ('booked: calendar_event_id=' + $('Create calendar event').first().json.id + '. SMS sent to caller and to specialist.') }] } }}",
                     "options": {}
                 },
                 "id": "node-respond-success",
@@ -705,7 +739,7 @@ def workflow_book_meeting(env: dict) -> dict:
             {
                 "parameters": {
                     "respondWith": "json",
-                    "responseBody": "={{ { success: false, reason: 'slot_taken' } }}",
+                    "responseBody": "={{ { results: [{ toolCallId: $('Prep + format').first().json.toolCallId, result: 'slot_taken: another caller booked this slot just now. Please offer different slots.' }] } }}",
                     "options": {}
                 },
                 "id": "node-respond-taken",
