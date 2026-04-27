@@ -51,8 +51,9 @@
     "provider": "vapi",
     "voiceId": "Lily",
     "speed": 1.05,
-    "fillerInjectionEnabled": false
+    "fillerInjectionEnabled": true
   },
+  "backgroundSound": "office",
   "transcriber": {
     "provider": "deepgram",
     "model": "nova-2",
