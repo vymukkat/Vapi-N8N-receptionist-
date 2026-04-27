@@ -1,0 +1,68 @@
+{
+  "name": "Maya - CallCover",
+  "model": {
+    "provider": "openai",
+    "model": "gpt-4.1",
+    "temperature": 0.5,
+    "maxTokens": 100,
+    "messages": [
+      {
+        "role": "system",
+        "content": "PLACEHOLDER_SYSTEM_PROMPT"
+      }
+    ],
+    "tools": [
+      {
+        "type": "mcp",
+        "name": "n8n",
+        "server": {
+          "url": "PLACEHOLDER_MCP_URL",
+          "headers": {
+            "Authorization": "Bearer PLACEHOLDER_N8N_API_KEY"
+          }
+        },
+        "transport": "sse"
+      },
+      {
+        "type": "endCall"
+      }
+    ],
+    "knowledgeBase": {
+      "provider": "canonical",
+      "fileIds": ["PLACEHOLDER_KB_FILE_ID"]
+    }
+  },
+  "voice": {
+    "provider": "11labs",
+    "voiceId": "PLACEHOLDER_VOICE_ID",
+    "model": "eleven_turbo_v2_5",
+    "stability": 0.5,
+    "similarityBoost": 0.75,
+    "style": 0.3,
+    "speed": 1.05
+  },
+  "transcriber": {
+    "provider": "deepgram",
+    "model": "nova-2",
+    "language": "en-AU"
+  },
+  "firstMessage": "Hi, this is Maya from CallCover — quick heads up, I'm an AI receptionist. You called about our service for tradies. Can I grab your name?",
+  "endCallMessage": "Thanks for calling CallCover. Talk soon.",
+  "endCallPhrases": ["bye", "goodbye", "thanks see you"],
+  "serverUrl": "PLACEHOLDER_END_OF_CALL_WEBHOOK_URL",
+  "serverMessages": ["end-of-call-report"],
+  "analysisPlan": {
+    "summaryPrompt": "Summarise the call in 2-3 sentences. Focus on what the caller asked for and what was agreed.",
+    "structuredDataPrompt": "Extract: outcome (one of: BOOKED, LEAD-ONLY, HANGUP, NOT-FIT) and lead_id (the LEAD-XXX returned by log_lead during the call, or empty string if none).",
+    "structuredDataSchema": {
+      "type": "object",
+      "properties": {
+        "outcome": { "type": "string", "enum": ["BOOKED", "LEAD-ONLY", "HANGUP", "NOT-FIT"] },
+        "lead_id": { "type": "string" }
+      },
+      "required": ["outcome", "lead_id"]
+    }
+  },
+  "silenceTimeoutSeconds": 30,
+  "maxDurationSeconds": 600
+}
