@@ -14,15 +14,13 @@
     "tools": [
       {
         "type": "mcp",
-        "name": "n8n",
         "async": false,
         "server": {
           "url": "PLACEHOLDER_MCP_URL",
           "headers": {
             "Authorization": "Bearer PLACEHOLDER_N8N_API_KEY"
           }
-        },
-        "transport": "sse"
+        }
       },
       {
         "type": "transferCall",
@@ -50,12 +48,8 @@
     }
   },
   "voice": {
-    "provider": "11labs",
-    "voiceId": "PLACEHOLDER_VOICE_ID",
-    "model": "eleven_flash_v2_5",
-    "stability": 0.5,
-    "similarityBoost": 0.75,
-    "style": 0.3,
+    "provider": "vapi",
+    "voiceId": "Lily",
     "speed": 1.05,
     "fillerInjectionEnabled": false
   },
@@ -63,23 +57,22 @@
     "provider": "deepgram",
     "model": "nova-2",
     "language": "en-AU",
-    "endpointing": 800,
-    "keyterms": [
-      "CallCover",
-      "Maya",
-      "Vyas",
-      "ServiceM8",
-      "Tradify",
-      "AroFlo",
-      "sparkie",
-      "callout",
-      "after-hours",
-      "Parramatta",
-      "Cronulla",
-      "Footscray",
-      "Werribee",
-      "Newtown",
-      "Marrickville"
+    "endpointing": 500,
+    "keywords": [
+      "CallCover:5",
+      "Maya:5",
+      "Vyas:5",
+      "ServiceM8:3",
+      "Tradify:3",
+      "AroFlo:3",
+      "sparkie:3",
+      "callout:3",
+      "Parramatta:3",
+      "Cronulla:3",
+      "Footscray:3",
+      "Werribee:3",
+      "Newtown:3",
+      "Marrickville:3"
     ]
   },
   "voicemailDetection": {

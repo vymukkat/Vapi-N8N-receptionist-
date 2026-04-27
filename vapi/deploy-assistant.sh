@@ -28,9 +28,11 @@ jq --arg prompt "$(cat prompts/maya-system-prompt-v1.md)" \
    --arg kbid "$VAPI_KB_FILE_ID" \
    --arg voice "$VAPI_VOICE_ID" \
    --arg webhook "$WEBHOOK_URL" \
+   --arg mobile "$VYAS_MOBILE" \
    '.model.messages[0].content = $prompt
    | .model.tools[0].server.url = $mcp
    | .model.tools[0].server.headers.Authorization = ("Bearer " + $apikey)
+   | .model.tools[1].destinations[0].number = $mobile
    | .model.knowledgeBase.fileIds = [$kbid]
    | .voice.voiceId = $voice
    | .serverUrl = $webhook' \
