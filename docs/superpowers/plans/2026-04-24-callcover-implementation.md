@@ -444,7 +444,7 @@ When you book a discovery call, here's what happens:
 grep -c "^## " kb/callcover-kb-v1.md
 ```
 
-Expected: 11 sections (What we do, Pricing, ROI math, Voice quality, Setup time, Objections, Trades covered, What's NOT included, FAQ, Sales call expectations).
+Expected: 10 sections (What we do, Pricing, ROI math, Voice quality, Setup time, Objections we hear, What trades we cover, What's NOT included, FAQ, Sales call: what to expect).
 
 - [ ] **Step 3: Commit**
 
@@ -1458,7 +1458,12 @@ Ask:
 
 - [ ] **Step 2: Verify each answer is accurate**
 
-Listen to the recording. If Maya hallucinates or misquotes, the KB query isn't matching well — tweak the KB content or the system prompt query examples.
+Listen to the recording. If Maya hallucinates or misquotes, the KB query isn't matching well.
+
+**Important debug step if hallucinations happen:** Confirm Vapi's KB is actually being queried. Check:
+- Vapi → Calls → click the call → Tool Calls panel — did you see `default_query` invocations?
+- If NO: the KB file isn't attached or the model wasn't told to use it. Verify `model.knowledgeBase.fileIds` in the assistant config has the right file ID, and that the system prompt's KB QUERY EXAMPLES section is intact.
+- If YES but answers are wrong: the KB content needs sharper section headers / clearer phrasing. Re-edit `kb/callcover-kb-v1.md`, regenerate PDF, re-upload to Vapi (NEW file ID — update env + redeploy).
 
 ---
 
@@ -1484,8 +1489,11 @@ Re-run the jq substitution from Task 3.3 + use Vapi API to UPDATE the assistant:
 curl -sS -X PATCH "https://api.vapi.ai/assistant/$VAPI_ASSISTANT_ID" \
   -H "Authorization: Bearer $VAPI_API_KEY" \
   -H "Content-Type: application/json" \
-  -d @vapi/assistant-config.deploy.json | jq .id
+  -d @vapi/assistant-config.deploy.json \
+  | jq '{id, updatedAt, model_message: .model.messages[0].content[0:200]}'
 ```
+
+This prints the assistant ID, the update timestamp, AND the first 200 chars of the system prompt so you can verify the new prompt actually landed (not just that the API returned 200).
 
 - [ ] **Step 4: Make another test call to verify**
 
