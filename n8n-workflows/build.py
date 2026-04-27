@@ -732,6 +732,318 @@ def workflow_book_meeting(env: dict) -> dict:
     }
 
 
+def workflow_end_of_call_report(env: dict) -> dict:
+    """Vapi server webhook → parse end-of-call payload → append to call_log sheet."""
+    return {
+        "nodes": [
+            {
+                "parameters": {
+                    "httpMethod": "POST",
+                    "path": "end-of-call-report",
+                    "responseMode": "responseNode",
+                    "options": {}
+                },
+                "id": "node-webhook",
+                "name": "Webhook",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2,
+                "position": [240, 300],
+                "webhookId": "end-of-call-report"
+            },
+            {
+                "parameters": {
+                    "jsCode": (
+                        "const payload = $input.first().json.body || {};\n"
+                        "const msg = payload.message || {};\n"
+                        "const call = msg.call || {};\n"
+                        "const analysis = msg.analysis || {};\n"
+                        "const sd = analysis.structuredData || {};\n"
+                        "const callerNumber = (msg.customer && msg.customer.number) || '';\n"
+                        "// Normalize phone\n"
+                        "function norm(p) {\n"
+                        "  if (!p) return '';\n"
+                        "  let s = String(p).replace(/[^0-9+]/g, '');\n"
+                        "  if (s.startsWith('+')) return s;\n"
+                        "  if (s.startsWith('61')) return '+' + s;\n"
+                        "  if (s.startsWith('0')) return '+61' + s.slice(1);\n"
+                        "  return '+' + s;\n"
+                        "}\n"
+                        "return [{ json: {\n"
+                        "  call_id: call.id || msg.id || 'unknown-' + Date.now(),\n"
+                        "  timestamp: call.startedAt || msg.startedAt || new Date().toISOString(),\n"
+                        "  caller_phone: \"'\" + norm(callerNumber),  // text-format prefix\n"
+                        "  duration_sec: msg.durationSeconds || msg.duration || 0,\n"
+                        "  summary: analysis.summary || '',\n"
+                        "  outcome: sd.outcome || 'UNKNOWN',\n"
+                        "  lead_id: sd.lead_id || '',\n"
+                        "  transcript_url: msg.recordingUrl || msg.stereoRecordingUrl || ''\n"
+                        "}}];"
+                    )
+                },
+                "id": "node-parse",
+                "name": "Parse Vapi payload",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [460, 300]
+            },
+            {
+                "parameters": {
+                    "operation": "append",
+                    "documentId": {"__rl": True, "value": env["GOOGLE_SHEET_ID"], "mode": "id"},
+                    "sheetName": {"__rl": True, "value": "call_log", "mode": "name"},
+                    "columns": {
+                        "mappingMode": "defineBelow",
+                        "value": {
+                            "call_id": "={{ $json.call_id }}",
+                            "timestamp": "={{ $json.timestamp }}",
+                            "caller_phone": "={{ $json.caller_phone }}",
+                            "duration_sec": "={{ $json.duration_sec }}",
+                            "summary": "={{ $json.summary }}",
+                            "outcome": "={{ $json.outcome }}",
+                            "lead_id": "={{ $json.lead_id }}",
+                            "transcript_url": "={{ $json.transcript_url }}"
+                        },
+                        "matchingColumns": [],
+                        "schema": [
+                            {"id": "call_id", "displayName": "call_id", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "timestamp", "displayName": "timestamp", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "caller_phone", "displayName": "caller_phone", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "duration_sec", "displayName": "duration_sec", "required": False, "defaultMatch": False, "display": True, "type": "number", "canBeUsedToMatch": True},
+                            {"id": "summary", "displayName": "summary", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "outcome", "displayName": "outcome", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "lead_id", "displayName": "lead_id", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "transcript_url", "displayName": "transcript_url", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True}
+                        ]
+                    },
+                    "options": {}
+                },
+                "id": "node-append",
+                "name": "Append call log",
+                "type": "n8n-nodes-base.googleSheets",
+                "typeVersion": 4.5,
+                "position": [680, 300],
+                "credentials": {
+                    "googleSheetsOAuth2Api": {
+                        "id": env["N8N_CRED_GOOGLE_SHEETS"],
+                        "name": "Google Sheets account"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "respondWith": "json",
+                    "responseBody": "={{ { received: true } }}",
+                    "options": {}
+                },
+                "id": "node-respond",
+                "name": "Respond",
+                "type": "n8n-nodes-base.respondToWebhook",
+                "typeVersion": 1.1,
+                "position": [900, 300]
+            }
+        ],
+        "connections": {
+            "Webhook": {"main": [[{"node": "Parse Vapi payload", "type": "main", "index": 0}]]},
+            "Parse Vapi payload": {"main": [[{"node": "Append call log", "type": "main", "index": 0}]]},
+            "Append call log": {"main": [[{"node": "Respond", "type": "main", "index": 0}]]}
+        }
+    }
+
+
+def workflow_reminder_sms(env: dict) -> dict:
+    """Cron every 15 min: find demos in ~2h, SMS the caller, mark reminder_sent=TRUE."""
+    return {
+        "nodes": [
+            {
+                "parameters": {
+                    "rule": {"interval": [{"field": "minutes", "minutesInterval": 15}]}
+                },
+                "id": "node-cron",
+                "name": "Every 15 min",
+                "type": "n8n-nodes-base.scheduleTrigger",
+                "typeVersion": 1.2,
+                "position": [240, 300]
+            },
+            {
+                "parameters": {
+                    "jsCode": (
+                        "const now = Date.now();\n"
+                        "const fromIso = new Date(now + 1.75 * 3600 * 1000).toISOString();\n"
+                        "const toIso = new Date(now + 2.25 * 3600 * 1000).toISOString();\n"
+                        "return [{ json: { fromIso, toIso } }];"
+                    )
+                },
+                "id": "node-window",
+                "name": "Calc T-2h window",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [460, 300]
+            },
+            {
+                "parameters": {
+                    "operation": "getAll",
+                    "calendar": {"__rl": True, "value": "primary", "mode": "list", "cachedResultName": "primary"},
+                    "returnAll": True,
+                    "options": {
+                        "timeMin": "={{ $json.fromIso }}",
+                        "timeMax": "={{ $json.toIso }}",
+                        "singleEvents": True
+                    }
+                },
+                "id": "node-cal",
+                "name": "Get upcoming events",
+                "type": "n8n-nodes-base.googleCalendar",
+                "typeVersion": 1.3,
+                "position": [680, 300],
+                "alwaysOutputData": True,
+                "credentials": {
+                    "googleCalendarOAuth2Api": {
+                        "id": env["N8N_CRED_GOOGLE_CALENDAR"],
+                        "name": "Google Calendar account"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "documentId": {"__rl": True, "value": env["GOOGLE_SHEET_ID"], "mode": "id"},
+                    "sheetName": {"__rl": True, "value": "leads", "mode": "name"},
+                    "options": {}
+                },
+                "id": "node-leads",
+                "name": "Read leads",
+                "type": "n8n-nodes-base.googleSheets",
+                "typeVersion": 4.5,
+                "position": [680, 480],
+                "alwaysOutputData": True,
+                "credentials": {
+                    "googleSheetsOAuth2Api": {
+                        "id": env["N8N_CRED_GOOGLE_SHEETS"],
+                        "name": "Google Sheets account"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "jsCode": (
+                        "const window = $('Calc T-2h window').first().json;\n"
+                        "const events = $('Get upcoming events').all().map(i => i.json).filter(e => e && e.id);\n"
+                        "const leads = $('Read leads').all().map(i => i.json).filter(r => r && r.lead_id);\n"
+                        "const fromMs = new Date(window.fromIso).getTime();\n"
+                        "const toMs = new Date(window.toIso).getTime();\n"
+                        "function fmt(iso) {\n"
+                        "  const d = new Date(iso);\n"
+                        "  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n"
+                        "  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n"
+                        "}\n"
+                        "function digits(p) { return String(p || '').replace(/[^0-9]/g, ''); }\n"
+                        "const tasks = [];\n"
+                        "for (const ev of events) {\n"
+                        "  if (!(ev.summary || '').startsWith('CallCover demo')) continue;\n"
+                        "  const eventStartIso = (ev.start && (ev.start.dateTime || ev.start.date)) || null;\n"
+                        "  if (!eventStartIso) continue;\n"
+                        "  const eventStartMs = new Date(eventStartIso).getTime();\n"
+                        "  if (eventStartMs < fromMs || eventStartMs > toMs) continue;\n"
+                        "  const lead = leads.find(l => l.calendar_event_id === ev.id);\n"
+                        "  if (!lead) continue;\n"
+                        "  if (String(lead.reminder_sent).toUpperCase() === 'TRUE') continue;\n"
+                        "  tasks.push({\n"
+                        "    lead_id: lead.lead_id,\n"
+                        "    caller_phone: '+' + digits(lead.caller_phone),\n"
+                        "    name: lead.name || '',\n"
+                        "    slot_human: fmt(eventStartIso)\n"
+                        "  });\n"
+                        "}\n"
+                        "if (tasks.length === 0) return [];\n"
+                        "return tasks.map(t => ({ json: t }));"
+                    )
+                },
+                "id": "node-build-tasks",
+                "name": "Build reminder tasks",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [900, 380]
+            },
+            {
+                "parameters": {
+                    "method": "POST",
+                    "url": "https://api.mobilemessage.com.au/v1/messages",
+                    "authentication": "genericCredentialType",
+                    "genericAuthType": "httpBasicAuth",
+                    "sendHeaders": True,
+                    "headerParameters": {"parameters": [{"name": "Content-Type", "value": "application/json"}]},
+                    "sendBody": True,
+                    "specifyBody": "json",
+                    "jsonBody": (
+                        "={\n"
+                        "  \"messages\": [{\n"
+                        "    \"to\": \"{{ $json.caller_phone }}\",\n"
+                        "    \"message\": \"Reminder: your CallCover demo with Vyas is at {{ $json.slot_human }} (in about 2 hours). Reply C to confirm or R to reschedule.\",\n"
+                        "    \"sender\": \"" + env["MOBILEMESSAGE_SENDER"] + "\"\n"
+                        "  }]\n"
+                        "}"
+                    ),
+                    "options": {}
+                },
+                "id": "node-sms",
+                "name": "Send reminder SMS",
+                "type": "n8n-nodes-base.httpRequest",
+                "typeVersion": 4.2,
+                "position": [1120, 380],
+                "credentials": {
+                    "httpBasicAuth": {
+                        "id": env["N8N_CRED_MOBILEMESSAGE"],
+                        "name": "MobileMessage"
+                    }
+                }
+            },
+            {
+                "parameters": {
+                    "operation": "appendOrUpdate",
+                    "documentId": {"__rl": True, "value": env["GOOGLE_SHEET_ID"], "mode": "id"},
+                    "sheetName": {"__rl": True, "value": "leads", "mode": "name"},
+                    "columns": {
+                        "mappingMode": "defineBelow",
+                        "value": {
+                            "lead_id": "={{ $('Build reminder tasks').item.json.lead_id }}",
+                            "reminder_sent": "TRUE"
+                        },
+                        "matchingColumns": ["lead_id"],
+                        "schema": [
+                            {"id": "lead_id", "displayName": "lead_id", "required": False, "defaultMatch": True, "display": True, "type": "string", "canBeUsedToMatch": True},
+                            {"id": "reminder_sent", "displayName": "reminder_sent", "required": False, "defaultMatch": False, "display": True, "type": "string", "canBeUsedToMatch": True}
+                        ],
+                        "attemptToConvertTypes": False,
+                        "convertFieldsToString": False
+                    },
+                    "options": {}
+                },
+                "id": "node-mark",
+                "name": "Mark reminder_sent",
+                "type": "n8n-nodes-base.googleSheets",
+                "typeVersion": 4.5,
+                "position": [1340, 380],
+                "credentials": {
+                    "googleSheetsOAuth2Api": {
+                        "id": env["N8N_CRED_GOOGLE_SHEETS"],
+                        "name": "Google Sheets account"
+                    }
+                }
+            }
+        ],
+        "connections": {
+            "Every 15 min": {"main": [[{"node": "Calc T-2h window", "type": "main", "index": 0}]]},
+            "Calc T-2h window": {"main": [[
+                {"node": "Get upcoming events", "type": "main", "index": 0},
+                {"node": "Read leads", "type": "main", "index": 0}
+            ]]},
+            "Get upcoming events": {"main": [[{"node": "Build reminder tasks", "type": "main", "index": 0}]]},
+            "Read leads": {"main": [[{"node": "Build reminder tasks", "type": "main", "index": 0}]]},
+            "Build reminder tasks": {"main": [[{"node": "Send reminder SMS", "type": "main", "index": 0}]]},
+            "Send reminder SMS": {"main": [[{"node": "Mark reminder_sent", "type": "main", "index": 0}]]}
+        }
+    }
+
+
 # ---------- main ----------
 def main():
     env = load_env()
@@ -741,6 +1053,8 @@ def main():
         "log_lead": (workflow_log_lead, "N8N_WF_LOG_LEAD", "01-log-lead.json"),
         "check_availability": (workflow_check_availability, "N8N_WF_CHECK_AVAILABILITY", "02-check-availability.json"),
         "book_meeting": (workflow_book_meeting, "N8N_WF_BOOK_MEETING", "03-book-meeting.json"),
+        "end_of_call_report": (workflow_end_of_call_report, "N8N_WF_END_OF_CALL", "04-end-of-call-report.json"),
+        "reminder_sms": (workflow_reminder_sms, "N8N_WF_REMINDER_SMS", "05-reminder-sms.json"),
     }
 
     if target != "all" and target not in builders:

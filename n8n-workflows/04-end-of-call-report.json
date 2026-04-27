@@ -1,0 +1,459 @@
+{
+  "updatedAt": "2026-04-27T06:21:41.634Z",
+  "createdAt": "2026-04-27T06:21:41.634Z",
+  "id": "ync81rTiMLUJye4R",
+  "name": "end_of_call_report",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "end-of-call-report",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "end-of-call-report"
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json.body || {};\nconst msg = payload.message || {};\nconst call = msg.call || {};\nconst analysis = msg.analysis || {};\nconst sd = analysis.structuredData || {};\nconst callerNumber = (msg.customer && msg.customer.number) || '';\n// Normalize phone\nfunction norm(p) {\n  if (!p) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\nreturn [{ json: {\n  call_id: call.id || msg.id || 'unknown-' + Date.now(),\n  timestamp: call.startedAt || msg.startedAt || new Date().toISOString(),\n  caller_phone: \"'\" + norm(callerNumber),  // text-format prefix\n  duration_sec: msg.durationSeconds || msg.duration || 0,\n  summary: analysis.summary || '',\n  outcome: sd.outcome || 'UNKNOWN',\n  lead_id: sd.lead_id || '',\n  transcript_url: msg.recordingUrl || msg.stereoRecordingUrl || ''\n}}];"
+      },
+      "id": "node-parse",
+      "name": "Parse Vapi payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1FVG7kJGwxn--4VfjGUaEbFrcu7PbbkiawNfdUqGKxUw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "call_log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "call_id": "={{ $json.call_id }}",
+            "timestamp": "={{ $json.timestamp }}",
+            "caller_phone": "={{ $json.caller_phone }}",
+            "duration_sec": "={{ $json.duration_sec }}",
+            "summary": "={{ $json.summary }}",
+            "outcome": "={{ $json.outcome }}",
+            "lead_id": "={{ $json.lead_id }}",
+            "transcript_url": "={{ $json.transcript_url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "call_id",
+              "displayName": "call_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "caller_phone",
+              "displayName": "caller_phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duration_sec",
+              "displayName": "duration_sec",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "outcome",
+              "displayName": "outcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transcript_url",
+              "displayName": "transcript_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-append",
+      "name": "Append call log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        680,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "uF1dq71AsfKTZDBN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { received: true } }}",
+        "options": {}
+      },
+      "id": "node-respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Vapi payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Vapi payload": {
+      "main": [
+        [
+          {
+            "node": "Append call log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append call log": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": null,
+  "versionId": "4d183f02-bdad-4f62-a7e3-9c3836baed9a",
+  "activeVersionId": "4d183f02-bdad-4f62-a7e3-9c3836baed9a",
+  "versionCounter": 3,
+  "triggerCount": 1,
+  "shared": [
+    {
+      "updatedAt": "2026-04-27T06:21:41.635Z",
+      "createdAt": "2026-04-27T06:21:41.635Z",
+      "role": "workflow:owner",
+      "workflowId": "ync81rTiMLUJye4R",
+      "projectId": "yBx1tccAwMQDyqec",
+      "project": {
+        "updatedAt": "2026-04-27T04:33:33.341Z",
+        "createdAt": "2026-04-27T04:33:26.324Z",
+        "id": "yBx1tccAwMQDyqec",
+        "name": "Vyas Mukkati <vyas.mukkati@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": {
+    "updatedAt": "2026-04-27T06:21:41.636Z",
+    "createdAt": "2026-04-27T06:21:41.636Z",
+    "versionId": "4d183f02-bdad-4f62-a7e3-9c3836baed9a",
+    "workflowId": "ync81rTiMLUJye4R",
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "end-of-call-report",
+          "responseMode": "responseNode",
+          "options": {}
+        },
+        "id": "node-webhook",
+        "name": "Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          240,
+          300
+        ],
+        "webhookId": "end-of-call-report"
+      },
+      {
+        "parameters": {
+          "jsCode": "const payload = $input.first().json.body || {};\nconst msg = payload.message || {};\nconst call = msg.call || {};\nconst analysis = msg.analysis || {};\nconst sd = analysis.structuredData || {};\nconst callerNumber = (msg.customer && msg.customer.number) || '';\n// Normalize phone\nfunction norm(p) {\n  if (!p) return '';\n  let s = String(p).replace(/[^0-9+]/g, '');\n  if (s.startsWith('+')) return s;\n  if (s.startsWith('61')) return '+' + s;\n  if (s.startsWith('0')) return '+61' + s.slice(1);\n  return '+' + s;\n}\nreturn [{ json: {\n  call_id: call.id || msg.id || 'unknown-' + Date.now(),\n  timestamp: call.startedAt || msg.startedAt || new Date().toISOString(),\n  caller_phone: \"'\" + norm(callerNumber),  // text-format prefix\n  duration_sec: msg.durationSeconds || msg.duration || 0,\n  summary: analysis.summary || '',\n  outcome: sd.outcome || 'UNKNOWN',\n  lead_id: sd.lead_id || '',\n  transcript_url: msg.recordingUrl || msg.stereoRecordingUrl || ''\n}}];"
+        },
+        "id": "node-parse",
+        "name": "Parse Vapi payload",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          460,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "value": "1FVG7kJGwxn--4VfjGUaEbFrcu7PbbkiawNfdUqGKxUw",
+            "mode": "id"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "call_log",
+            "mode": "name"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "call_id": "={{ $json.call_id }}",
+              "timestamp": "={{ $json.timestamp }}",
+              "caller_phone": "={{ $json.caller_phone }}",
+              "duration_sec": "={{ $json.duration_sec }}",
+              "summary": "={{ $json.summary }}",
+              "outcome": "={{ $json.outcome }}",
+              "lead_id": "={{ $json.lead_id }}",
+              "transcript_url": "={{ $json.transcript_url }}"
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "call_id",
+                "displayName": "call_id",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "timestamp",
+                "displayName": "timestamp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "caller_phone",
+                "displayName": "caller_phone",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "duration_sec",
+                "displayName": "duration_sec",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "number",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "summary",
+                "displayName": "summary",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "outcome",
+                "displayName": "outcome",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "lead_id",
+                "displayName": "lead_id",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "transcript_url",
+                "displayName": "transcript_url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "node-append",
+        "name": "Append call log",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          680,
+          300
+        ],
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "uF1dq71AsfKTZDBN",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ { received: true } }}",
+          "options": {}
+        },
+        "id": "node-respond",
+        "name": "Respond",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": [
+          900,
+          300
+        ]
+      }
+    ],
+    "connections": {
+      "Webhook": {
+        "main": [
+          [
+            {
+              "node": "Parse Vapi payload",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse Vapi payload": {
+        "main": [
+          [
+            {
+              "node": "Append call log",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Append call log": {
+        "main": [
+          [
+            {
+              "node": "Respond",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "authors": "Vyas Mukkati",
+    "name": null,
+    "description": null,
+    "autosaved": false,
+    "workflowPublishHistory": [
+      {
+        "createdAt": "2026-04-27T06:21:43.012Z",
+        "id": 20,
+        "workflowId": "ync81rTiMLUJye4R",
+        "versionId": "4d183f02-bdad-4f62-a7e3-9c3836baed9a",
+        "event": "activated",
+        "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
+      }
+    ]
+  }
+}
