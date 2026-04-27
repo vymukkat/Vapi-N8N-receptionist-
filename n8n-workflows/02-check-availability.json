@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-04-27T10:26:10.666Z",
+  "updatedAt": "2026-04-27T10:32:41.972Z",
   "createdAt": "2026-04-27T06:13:15.847Z",
   "id": "qWG3SqBJSS21MwgM",
   "name": "check_availability",
@@ -26,7 +26,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Parse Vapi tool-call format\nconst rawBody = $input.first().json.body || {};\nconst tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\nconst toolCallId = tc ? tc.id : null;\nlet body;\nif (tc && tc.function && tc.function.arguments) {\n  body = typeof tc.function.arguments === 'string'\n    ? JSON.parse(tc.function.arguments) : tc.function.arguments;\n} else { body = rawBody; }\nconst fromDate = body.from_date ? new Date(body.from_date) : new Date(Date.now() + 86400000);\nfromDate.setUTCHours(0, 0, 0, 0);\nconst daysAhead = Math.min(body.days_ahead || 14, 30);\nconst slots = [];\nfor (let d = 0; d < daysAhead; d++) {\n  const day = new Date(fromDate);\n  day.setUTCDate(day.getUTCDate() + d);\n  // We want AEST weekday (UTC+10, no DST consideration for this MVP).\n  // Compute AEST date for the day's UTC midnight + 10h.\n  const aestDate = new Date(day.getTime() + 10 * 3600 * 1000);\n  const dow = aestDate.getUTCDay();\n  if (dow === 0 || dow === 6) continue;  // skip weekends\n  // Generate 20-min slots between 09:00 and 17:00 AEST\n  for (let hour = 9; hour < 17; hour++) {\n    for (let min = 0; min < 60; min += 20) {\n      // AEST hour H = UTC hour H-10\n      const slotStart = new Date(day);\n      slotStart.setUTCHours(hour - 10, min, 0, 0);\n      // Skip slots in the past\n      if (slotStart.getTime() < Date.now()) continue;\n      const slotEnd = new Date(slotStart.getTime() + 20 * 60000);\n      slots.push({ start_iso: slotStart.toISOString(), end_iso: slotEnd.toISOString() });\n    }\n  }\n}\n// Compute window for calendar query\nconst queryFrom = slots.length ? slots[0].start_iso : new Date().toISOString();\nconst queryTo = slots.length ? slots[slots.length - 1].end_iso : new Date(Date.now() + 30 * 86400000).toISOString();\nreturn [{ json: { slots, queryFrom, queryTo, toolCallId } }];"
+        "jsCode": "// Parse Vapi tool-call format\nconst rawBody = $input.first().json.body || {};\nconst tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\nconst toolCallId = tc ? tc.id : null;\nlet body;\nif (tc && tc.function && tc.function.arguments) {\n  body = typeof tc.function.arguments === 'string'\n    ? JSON.parse(tc.function.arguments) : tc.function.arguments;\n} else { body = rawBody; }\nconst fromDate = body.from_date ? new Date(body.from_date) : new Date(Date.now() + 86400000);\nfromDate.setUTCHours(0, 0, 0, 0);\nconst daysAhead = Math.min(body.days_ahead || 14, 30);\nconst slots = [];\nfor (let d = 0; d < daysAhead; d++) {\n  const day = new Date(fromDate);\n  day.setUTCDate(day.getUTCDate() + d);\n  // We want AEST weekday (UTC+10, no DST consideration for this MVP).\n  // Compute AEST date for the day's UTC midnight + 10h.\n  const aestDate = new Date(day.getTime() + 10 * 3600 * 1000);\n  const dow = aestDate.getUTCDay();\n  if (dow === 0 || dow === 6) continue;  // skip weekends\n  // Generate 20-min slots between 09:00 and 17:00 AEST\n  for (let hour = 9; hour < 17; hour++) {\n    for (let min = 0; min < 60; min += 20) {\n      // AEST hour H = UTC hour H-10\n      const slotStart = new Date(day);\n      slotStart.setUTCHours(hour - 10, min, 0, 0);\n      // Skip slots in the past\n      if (slotStart.getTime() < Date.now()) continue;\n      const slotEnd = new Date(slotStart.getTime() + 20 * 60000);\n      slots.push({ start_iso: slotStart.toISOString(), end_iso: slotEnd.toISOString() });\n    }\n  }\n}\n// Compute window for calendar query\nconst queryFrom = slots.length ? slots[0].start_iso : new Date().toISOString();\nconst queryTo = slots.length ? slots[slots.length - 1].end_iso : new Date(Date.now() + 30 * 86400000).toISOString();\nreturn [{ json: { slots, queryFrom, queryTo, toolCallId, daysAhead } }];"
       },
       "id": "node-gen-slots",
       "name": "Generate slots",
@@ -71,7 +71,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const slotsCtx = $('Generate slots').first().json;\nconst slots = slotsCtx.slots || [];\nconst events = $input.all().map(i => i.json).filter(e => e && (e.start || e.id));\n\nfunction fmt(iso) {\n  const d = new Date(iso);\n  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n}\n\nconst free = slots.filter(s => {\n  const sStart = new Date(s.start_iso).getTime();\n  const sEnd = new Date(s.end_iso).getTime();\n  return !events.some(e => {\n    const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || e.start_dateTime || null;\n    const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || e.end_dateTime || null;\n    if (!eStartIso || !eEndIso) return false;\n    const eStart = new Date(eStartIso).getTime();\n    const eEnd = new Date(eEndIso).getTime();\n    return eStart < sEnd && eEnd > sStart;\n  });\n}).slice(0, 5);\n\nconst toolCallId = $('Generate slots').first().json.toolCallId;\n// Spread slots across different days \u2014 pick at most 1 morning + 1 afternoon per day,\n// up to 3 total slots covering 3 different days.\nconst byDay = {};\nfor (const s of free) {\n  const d = new Date(s.start_iso);\n  const aestHour = (d.getUTCHours() + 10) % 24;\n  const dayKey = new Intl.DateTimeFormat('en-AU', { weekday:'long', month:'short', day:'numeric', timeZone:'Australia/Sydney' }).format(d);\n  const period = aestHour < 12 ? 'morning' : 'afternoon';\n  if (!byDay[dayKey]) byDay[dayKey] = {};\n  if (!byDay[dayKey][period]) byDay[dayKey][period] = s;\n}\n// Pick up to 3 days, prefer morning slot per day\nconst picked = [];\nconst dayKeys = Object.keys(byDay).slice(0, 5);\nfor (const dk of dayKeys) {\n  if (picked.length >= 3) break;\n  const slot = byDay[dk].morning || byDay[dk].afternoon;\n  if (slot) picked.push(slot);\n}\nconst slotsOut = picked.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) }));\nconst resultStr = slotsOut.length\n  ? `Top suggested slots (offer these 3 first; if none work say you can pull other times): ` + slotsOut.map((s,i) => `${i+1}. ${s.human} (iso=${s.iso})`).join('; ')\n  : 'No slots available in the requested window. Try a wider days_ahead.';\nreturn [{ json: { slots: slotsOut, toolCallId, resultStr } }];"
+        "jsCode": "const slotsCtx = $('Generate slots').first().json;\nconst slots = slotsCtx.slots || [];\nconst events = $input.all().map(i => i.json).filter(e => e && (e.start || e.id));\n\nfunction fmt(iso) {\n  const d = new Date(iso);\n  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n}\n\nconst free = slots.filter(s => {\n  const sStart = new Date(s.start_iso).getTime();\n  const sEnd = new Date(s.end_iso).getTime();\n  return !events.some(e => {\n    const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || e.start_dateTime || null;\n    const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || e.end_dateTime || null;\n    if (!eStartIso || !eEndIso) return false;\n    const eStart = new Date(eStartIso).getTime();\n    const eEnd = new Date(eEndIso).getTime();\n    return eStart < sEnd && eEnd > sStart;\n  });\n}).slice(0, 5);\n\nconst toolCallId = $('Generate slots').first().json.toolCallId;\nconst daysAhead = $('Generate slots').first().json.daysAhead;\nfunction fmtTime(iso) {\n  return new Intl.DateTimeFormat('en-AU', { hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' }).format(new Date(iso));\n}\nfunction fmtDay(iso) {\n  return new Intl.DateTimeFormat('en-AU', { weekday:'long', month:'short', day:'numeric', timeZone:'Australia/Sydney' }).format(new Date(iso));\n}\n// MODE A: single-day mode \u2014 return up to 4 slots spread (morning, mid, afternoon)\nif (daysAhead <= 1) {\n  const targetDayKey = free.length ? fmtDay(free[0].start_iso) : null;\n  const sameDay = free.filter(s => fmtDay(s.start_iso) === targetDayKey);\n  // Pick spread: 9am, 11am, 1pm, 3pm-ish \u2014 first available slot in each 2hr block\n  const buckets = [9, 11, 13, 15];\n  const picked = [];\n  for (const bh of buckets) {\n    const slot = sameDay.find(s => {\n      const h = (new Date(s.start_iso).getUTCHours() + 10) % 24;\n      return h >= bh && h < bh + 2 && !picked.some(p => p.start_iso === s.start_iso);\n    });\n    if (slot) picked.push(slot);\n  }\n  const slotsOut = picked.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) }));\n  const resultStr = slotsOut.length\n    ? `Slots available on ${fmtDay(slotsOut[0].iso)}: ` + slotsOut.map(s => `${fmtTime(s.iso)} (iso=${s.iso})`).join(', ') + '. Offer 2 of these first; mention there are more times if needed.'\n    : `No slots available on the requested day. Suggest checking other days.`;\n  return [{ json: { slots: slotsOut, toolCallId, resultStr, mode: 'same_day' } }];\n}\n// MODE B: multi-day mode \u2014 return list of days with availability (1 sample slot per day)\nconst byDay = {};\nfor (const s of free) {\n  const dayKey = fmtDay(s.start_iso);\n  if (!byDay[dayKey]) byDay[dayKey] = s;\n}\nconst dayList = Object.entries(byDay).slice(0, 5).map(([day, slot]) => ({\n  day,\n  iso: slot.start_iso,\n  human: fmt(slot.start_iso)\n}));\nconst resultStr = dayList.length\n  ? `Days with availability: ` + dayList.map(d => `${d.day}`).join(', ') + `. Offer 2-3 of these to the caller and ask which day works best \u2014 once they pick, call check_availability again with that specific date and days_ahead=1.`\n  : 'No availability in the requested window.';\nreturn [{ json: { slots: dayList, toolCallId, resultStr, mode: 'multi_day' } }];"
       },
       "id": "node-filter",
       "name": "Filter free slots",
@@ -150,9 +150,9 @@
   "staticData": null,
   "meta": null,
   "pinData": null,
-  "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
-  "activeVersionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
-  "versionCounter": 13,
+  "versionId": "7ea90699-5139-4ba0-879f-b9d86e6e456d",
+  "activeVersionId": "7ea90699-5139-4ba0-879f-b9d86e6e456d",
+  "versionCounter": 18,
   "triggerCount": 1,
   "shared": [
     {
@@ -175,9 +175,9 @@
   ],
   "tags": [],
   "activeVersion": {
-    "updatedAt": "2026-04-27T10:26:10.667Z",
-    "createdAt": "2026-04-27T10:26:10.667Z",
-    "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
+    "updatedAt": "2026-04-27T10:32:41.972Z",
+    "createdAt": "2026-04-27T10:32:41.972Z",
+    "versionId": "7ea90699-5139-4ba0-879f-b9d86e6e456d",
     "workflowId": "qWG3SqBJSS21MwgM",
     "nodes": [
       {
@@ -199,7 +199,7 @@
       },
       {
         "parameters": {
-          "jsCode": "// Parse Vapi tool-call format\nconst rawBody = $input.first().json.body || {};\nconst tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\nconst toolCallId = tc ? tc.id : null;\nlet body;\nif (tc && tc.function && tc.function.arguments) {\n  body = typeof tc.function.arguments === 'string'\n    ? JSON.parse(tc.function.arguments) : tc.function.arguments;\n} else { body = rawBody; }\nconst fromDate = body.from_date ? new Date(body.from_date) : new Date(Date.now() + 86400000);\nfromDate.setUTCHours(0, 0, 0, 0);\nconst daysAhead = Math.min(body.days_ahead || 14, 30);\nconst slots = [];\nfor (let d = 0; d < daysAhead; d++) {\n  const day = new Date(fromDate);\n  day.setUTCDate(day.getUTCDate() + d);\n  // We want AEST weekday (UTC+10, no DST consideration for this MVP).\n  // Compute AEST date for the day's UTC midnight + 10h.\n  const aestDate = new Date(day.getTime() + 10 * 3600 * 1000);\n  const dow = aestDate.getUTCDay();\n  if (dow === 0 || dow === 6) continue;  // skip weekends\n  // Generate 20-min slots between 09:00 and 17:00 AEST\n  for (let hour = 9; hour < 17; hour++) {\n    for (let min = 0; min < 60; min += 20) {\n      // AEST hour H = UTC hour H-10\n      const slotStart = new Date(day);\n      slotStart.setUTCHours(hour - 10, min, 0, 0);\n      // Skip slots in the past\n      if (slotStart.getTime() < Date.now()) continue;\n      const slotEnd = new Date(slotStart.getTime() + 20 * 60000);\n      slots.push({ start_iso: slotStart.toISOString(), end_iso: slotEnd.toISOString() });\n    }\n  }\n}\n// Compute window for calendar query\nconst queryFrom = slots.length ? slots[0].start_iso : new Date().toISOString();\nconst queryTo = slots.length ? slots[slots.length - 1].end_iso : new Date(Date.now() + 30 * 86400000).toISOString();\nreturn [{ json: { slots, queryFrom, queryTo, toolCallId } }];"
+          "jsCode": "// Parse Vapi tool-call format\nconst rawBody = $input.first().json.body || {};\nconst tc = rawBody.message && rawBody.message.toolCallList && rawBody.message.toolCallList[0];\nconst toolCallId = tc ? tc.id : null;\nlet body;\nif (tc && tc.function && tc.function.arguments) {\n  body = typeof tc.function.arguments === 'string'\n    ? JSON.parse(tc.function.arguments) : tc.function.arguments;\n} else { body = rawBody; }\nconst fromDate = body.from_date ? new Date(body.from_date) : new Date(Date.now() + 86400000);\nfromDate.setUTCHours(0, 0, 0, 0);\nconst daysAhead = Math.min(body.days_ahead || 14, 30);\nconst slots = [];\nfor (let d = 0; d < daysAhead; d++) {\n  const day = new Date(fromDate);\n  day.setUTCDate(day.getUTCDate() + d);\n  // We want AEST weekday (UTC+10, no DST consideration for this MVP).\n  // Compute AEST date for the day's UTC midnight + 10h.\n  const aestDate = new Date(day.getTime() + 10 * 3600 * 1000);\n  const dow = aestDate.getUTCDay();\n  if (dow === 0 || dow === 6) continue;  // skip weekends\n  // Generate 20-min slots between 09:00 and 17:00 AEST\n  for (let hour = 9; hour < 17; hour++) {\n    for (let min = 0; min < 60; min += 20) {\n      // AEST hour H = UTC hour H-10\n      const slotStart = new Date(day);\n      slotStart.setUTCHours(hour - 10, min, 0, 0);\n      // Skip slots in the past\n      if (slotStart.getTime() < Date.now()) continue;\n      const slotEnd = new Date(slotStart.getTime() + 20 * 60000);\n      slots.push({ start_iso: slotStart.toISOString(), end_iso: slotEnd.toISOString() });\n    }\n  }\n}\n// Compute window for calendar query\nconst queryFrom = slots.length ? slots[0].start_iso : new Date().toISOString();\nconst queryTo = slots.length ? slots[slots.length - 1].end_iso : new Date(Date.now() + 30 * 86400000).toISOString();\nreturn [{ json: { slots, queryFrom, queryTo, toolCallId, daysAhead } }];"
         },
         "id": "node-gen-slots",
         "name": "Generate slots",
@@ -244,7 +244,7 @@
       },
       {
         "parameters": {
-          "jsCode": "const slotsCtx = $('Generate slots').first().json;\nconst slots = slotsCtx.slots || [];\nconst events = $input.all().map(i => i.json).filter(e => e && (e.start || e.id));\n\nfunction fmt(iso) {\n  const d = new Date(iso);\n  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n}\n\nconst free = slots.filter(s => {\n  const sStart = new Date(s.start_iso).getTime();\n  const sEnd = new Date(s.end_iso).getTime();\n  return !events.some(e => {\n    const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || e.start_dateTime || null;\n    const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || e.end_dateTime || null;\n    if (!eStartIso || !eEndIso) return false;\n    const eStart = new Date(eStartIso).getTime();\n    const eEnd = new Date(eEndIso).getTime();\n    return eStart < sEnd && eEnd > sStart;\n  });\n}).slice(0, 5);\n\nconst toolCallId = $('Generate slots').first().json.toolCallId;\n// Spread slots across different days \u2014 pick at most 1 morning + 1 afternoon per day,\n// up to 3 total slots covering 3 different days.\nconst byDay = {};\nfor (const s of free) {\n  const d = new Date(s.start_iso);\n  const aestHour = (d.getUTCHours() + 10) % 24;\n  const dayKey = new Intl.DateTimeFormat('en-AU', { weekday:'long', month:'short', day:'numeric', timeZone:'Australia/Sydney' }).format(d);\n  const period = aestHour < 12 ? 'morning' : 'afternoon';\n  if (!byDay[dayKey]) byDay[dayKey] = {};\n  if (!byDay[dayKey][period]) byDay[dayKey][period] = s;\n}\n// Pick up to 3 days, prefer morning slot per day\nconst picked = [];\nconst dayKeys = Object.keys(byDay).slice(0, 5);\nfor (const dk of dayKeys) {\n  if (picked.length >= 3) break;\n  const slot = byDay[dk].morning || byDay[dk].afternoon;\n  if (slot) picked.push(slot);\n}\nconst slotsOut = picked.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) }));\nconst resultStr = slotsOut.length\n  ? `Top suggested slots (offer these 3 first; if none work say you can pull other times): ` + slotsOut.map((s,i) => `${i+1}. ${s.human} (iso=${s.iso})`).join('; ')\n  : 'No slots available in the requested window. Try a wider days_ahead.';\nreturn [{ json: { slots: slotsOut, toolCallId, resultStr } }];"
+          "jsCode": "const slotsCtx = $('Generate slots').first().json;\nconst slots = slotsCtx.slots || [];\nconst events = $input.all().map(i => i.json).filter(e => e && (e.start || e.id));\n\nfunction fmt(iso) {\n  const d = new Date(iso);\n  const opts = { weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' };\n  return new Intl.DateTimeFormat('en-AU', opts).format(d) + ' AEST';\n}\n\nconst free = slots.filter(s => {\n  const sStart = new Date(s.start_iso).getTime();\n  const sEnd = new Date(s.end_iso).getTime();\n  return !events.some(e => {\n    const eStartIso = (e.start && (e.start.dateTime || e.start.date)) || e.start_dateTime || null;\n    const eEndIso = (e.end && (e.end.dateTime || e.end.date)) || e.end_dateTime || null;\n    if (!eStartIso || !eEndIso) return false;\n    const eStart = new Date(eStartIso).getTime();\n    const eEnd = new Date(eEndIso).getTime();\n    return eStart < sEnd && eEnd > sStart;\n  });\n}).slice(0, 5);\n\nconst toolCallId = $('Generate slots').first().json.toolCallId;\nconst daysAhead = $('Generate slots').first().json.daysAhead;\nfunction fmtTime(iso) {\n  return new Intl.DateTimeFormat('en-AU', { hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney' }).format(new Date(iso));\n}\nfunction fmtDay(iso) {\n  return new Intl.DateTimeFormat('en-AU', { weekday:'long', month:'short', day:'numeric', timeZone:'Australia/Sydney' }).format(new Date(iso));\n}\n// MODE A: single-day mode \u2014 return up to 4 slots spread (morning, mid, afternoon)\nif (daysAhead <= 1) {\n  const targetDayKey = free.length ? fmtDay(free[0].start_iso) : null;\n  const sameDay = free.filter(s => fmtDay(s.start_iso) === targetDayKey);\n  // Pick spread: 9am, 11am, 1pm, 3pm-ish \u2014 first available slot in each 2hr block\n  const buckets = [9, 11, 13, 15];\n  const picked = [];\n  for (const bh of buckets) {\n    const slot = sameDay.find(s => {\n      const h = (new Date(s.start_iso).getUTCHours() + 10) % 24;\n      return h >= bh && h < bh + 2 && !picked.some(p => p.start_iso === s.start_iso);\n    });\n    if (slot) picked.push(slot);\n  }\n  const slotsOut = picked.map(s => ({ iso: s.start_iso, human: fmt(s.start_iso) }));\n  const resultStr = slotsOut.length\n    ? `Slots available on ${fmtDay(slotsOut[0].iso)}: ` + slotsOut.map(s => `${fmtTime(s.iso)} (iso=${s.iso})`).join(', ') + '. Offer 2 of these first; mention there are more times if needed.'\n    : `No slots available on the requested day. Suggest checking other days.`;\n  return [{ json: { slots: slotsOut, toolCallId, resultStr, mode: 'same_day' } }];\n}\n// MODE B: multi-day mode \u2014 return list of days with availability (1 sample slot per day)\nconst byDay = {};\nfor (const s of free) {\n  const dayKey = fmtDay(s.start_iso);\n  if (!byDay[dayKey]) byDay[dayKey] = s;\n}\nconst dayList = Object.entries(byDay).slice(0, 5).map(([day, slot]) => ({\n  day,\n  iso: slot.start_iso,\n  human: fmt(slot.start_iso)\n}));\nconst resultStr = dayList.length\n  ? `Days with availability: ` + dayList.map(d => `${d.day}`).join(', ') + `. Offer 2-3 of these to the caller and ask which day works best \u2014 once they pick, call check_availability again with that specific date and days_ahead=1.`\n  : 'No availability in the requested window.';\nreturn [{ json: { slots: dayList, toolCallId, resultStr, mode: 'multi_day' } }];"
         },
         "id": "node-filter",
         "name": "Filter free slots",
@@ -323,34 +323,34 @@
     "autosaved": false,
     "workflowPublishHistory": [
       {
-        "createdAt": "2026-04-27T10:26:10.920Z",
-        "id": 38,
+        "createdAt": "2026-04-27T10:32:42.223Z",
+        "id": 42,
         "workflowId": "qWG3SqBJSS21MwgM",
-        "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
+        "versionId": "7ea90699-5139-4ba0-879f-b9d86e6e456d",
         "event": "activated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T10:26:12.442Z",
-        "id": 40,
+        "createdAt": "2026-04-27T10:32:43.990Z",
+        "id": 44,
         "workflowId": "qWG3SqBJSS21MwgM",
-        "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
+        "versionId": "7ea90699-5139-4ba0-879f-b9d86e6e456d",
         "event": "activated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T10:26:10.800Z",
-        "id": 37,
+        "createdAt": "2026-04-27T10:32:42.100Z",
+        "id": 41,
         "workflowId": "qWG3SqBJSS21MwgM",
-        "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
+        "versionId": "7ea90699-5139-4ba0-879f-b9d86e6e456d",
         "event": "deactivated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       },
       {
-        "createdAt": "2026-04-27T10:26:12.285Z",
-        "id": 39,
+        "createdAt": "2026-04-27T10:32:43.876Z",
+        "id": 43,
         "workflowId": "qWG3SqBJSS21MwgM",
-        "versionId": "c0ab66b9-f1fa-495c-acf4-4968b7d889d4",
+        "versionId": "7ea90699-5139-4ba0-879f-b9d86e6e456d",
         "event": "deactivated",
         "userId": "25e76198-ae86-4c46-9b9a-7003d2916c66"
       }
