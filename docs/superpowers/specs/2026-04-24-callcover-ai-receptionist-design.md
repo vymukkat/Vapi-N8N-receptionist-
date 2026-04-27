@@ -243,9 +243,10 @@ The full prompt lives in Vapi config. Outline:
 - `suburb`
 
 **Logic:**
-1. Append row to `leads` sheet with timestamp
-2. Status = "new"
-3. Return `{success: true, lead_id}`
+1. Generate `lead_id` as `LEAD-` + (sheet row count + 1) zero-padded to 3 digits (e.g. `LEAD-042`)
+2. Append row to `leads` sheet with timestamp
+3. Status = "new"
+4. Return `{success: true, lead_id}`
 
 **Sheet columns:** `lead_id, timestamp, caller_phone, name, business_name, trade, suburb, status, notes`
 
@@ -257,6 +258,7 @@ The full prompt lives in Vapi config. Outline:
 
 **Input from Vapi:**
 - `from_date` (default: tomorrow)
+- `days_ahead` (default: 14, max: 30) — used when caller rejects all initial slots and Maya needs to extend the search window
 
 **Logic:**
 1. Read Google Calendar Get Many Events from `from_date` to +14 days
@@ -278,6 +280,8 @@ The full prompt lives in Vapi config. Outline:
 - `caller_phone`
 - `name`
 - `business_name`
+
+**Note:** n8n formats `slot_iso` to `slot_human` (e.g. "Tuesday April 28 at 2:00pm AEST") via a Function node before SMS templates use it. Vapi only passes ISO format; humanization is backend-side for consistency.
 
 **Logic (n8n nodes in sequence):**
 1. **Google Calendar — Create Event**
@@ -312,7 +316,9 @@ The full prompt lives in Vapi config. Outline:
 
 **Outcome values:** `BOOKED | LEAD-ONLY | HANGUP | NOT-FIT`
 
-(Configured in Vapi's Analysis section to auto-extract `outcome` from transcript via structured data.)
+(Configured in Vapi's Analysis section to auto-extract `outcome` AND `lead_id` from transcript via structured data. Vapi structured-data schema: `{outcome: enum, lead_id: string}`.)
+
+**NOT-FIT classification:** Maya does not declare callers "not-fit" mid-call. The outcome is auto-classified post-call by Vapi's analysis prompt when the transcript shows the caller is outside NSW/VIC, not a tradie, or otherwise off-ICP. Maya's job is to capture and qualify warmly; classification is a back-office concern.
 
 ---
 
@@ -434,8 +440,8 @@ Templates defined in §6.3.
 | ElevenLabs TTS | $0.08 × 4 = $0.32 |
 | Deepgram STT | $0.01 × 4 = $0.04 |
 | Vapi telephony | $0.01 × 4 = $0.04 |
-| Twilio SMS (×2) | ~$0.05 |
-| **Total per call** | **~$0.90 USD ≈ $1.40 AUD** |
+| Twilio SMS (×2 @ $0.04 AUD) | ~$0.05 USD |
+| **Total per call** | **~$0.94 USD ≈ $1.45 AUD** |
 
 ### Monthly fixed
 
