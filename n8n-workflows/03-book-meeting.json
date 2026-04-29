@@ -154,7 +154,7 @@
         "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
-          "value": "1FVG7kJGwxn--4VfjGUaEbFrcu7PbbkiawNfdUqGKxUw",
+          "value": "<YOUR_GOOGLE_SHEET_ID>",
           "mode": "id"
         },
         "sheetName": {
@@ -320,7 +320,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"messages\": [{\n    \"to\": \"{{ $('Prep + format').first().json.caller_phone }}\",\n    \"message\": \"Hi {{ $('Prep + format').first().json.name }}, your CallCover demo is booked for {{ $('Prep + format').first().json.slot_human }}. Vyas will call this number then. Reply CANCEL or email vyas@callcover.com.au to reschedule.\",\n    \"sender\": \"61485900155\"\n  }]\n}",
+        "jsonBody": "={\n  \"messages\": [{\n    \"to\": \"{{ $('Prep + format').first().json.caller_phone }}\",\n    \"message\": \"Hi {{ $('Prep + format').first().json.name }}, your CallCover demo is booked for {{ $('Prep + format').first().json.slot_human }}. Vyas will call this number then. Reply CANCEL or email vyas@callcover.com.au to reschedule.\",\n    \"sender\": \"<YOUR_SMS_SENDER_NUMBER>\"\n  }]\n}",
         "options": {}
       },
       "id": "node-sms-caller",
@@ -355,7 +355,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"messages\": [{\n    \"to\": \"+61490762025\",\n    \"message\": \"NEW BOOKING: {{ $('Prep + format').first().json.name }} ({{ $('Prep + format').first().json.trade }}, {{ $('Prep + format').first().json.business_name }}, {{ $('Prep + format').first().json.suburb }}). {{ $('Prep + format').first().json.slot_human }}. Mobile: {{ $('Prep + format').first().json.caller_phone }}.\",\n    \"sender\": \"61485900155\"\n  }]\n}",
+        "jsonBody": "={\n  \"messages\": [{\n    \"to\": \"<YOUR_OWNER_MOBILE_E164>\",\n    \"message\": \"NEW BOOKING: {{ $('Prep + format').first().json.name }} ({{ $('Prep + format').first().json.trade }}, {{ $('Prep + format').first().json.business_name }}, {{ $('Prep + format').first().json.suburb }}). {{ $('Prep + format').first().json.slot_human }}. Mobile: {{ $('Prep + format').first().json.caller_phone }}.\",\n    \"sender\": \"<YOUR_SMS_SENDER_NUMBER>\"\n  }]\n}",
         "options": {}
       },
       "id": "node-sms-vyas",
@@ -533,7 +533,7 @@
         "updatedAt": "2026-04-27T04:33:33.341Z",
         "createdAt": "2026-04-27T04:33:26.324Z",
         "id": "yBx1tccAwMQDyqec",
-        "name": "Vyas Mukkati <vyas.mukkati@gmail.com>",
+        "name": "Vyas Mukkati <<YOUR_GOOGLE_EMAIL>>",
         "type": "personal",
         "icon": null,
         "description": null,
@@ -695,7 +695,7 @@
           "operation": "appendOrUpdate",
           "documentId": {
             "__rl": true,
-            "value": "1FVG7kJGwxn--4VfjGUaEbFrcu7PbbkiawNfdUqGKxUw",
+            "value": "<YOUR_GOOGLE_SHEET_ID>",
             "mode": "id"
           },
           "sheetName": {
@@ -861,7 +861,7 @@
           },
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={\n  \"messages\": [{\n    \"to\": \"{{ $('Prep + format').first().json.caller_phone }}\",\n    \"message\": \"Hi {{ $('Prep + format').first().json.name }}, your CallCover demo is booked for {{ $('Prep + format').first().json.slot_human }}. Vyas will call this number then. Reply CANCEL or email vyas@callcover.com.au to reschedule.\",\n    \"sender\": \"61485900155\"\n  }]\n}",
+          "jsonBody": "={\n  \"messages\": [{\n    \"to\": \"{{ $('Prep + format').first().json.caller_phone }}\",\n    \"message\": \"Hi {{ $('Prep + format').first().json.name }}, your CallCover demo is booked for {{ $('Prep + format').first().json.slot_human }}. Vyas will call this number then. Reply CANCEL or email vyas@callcover.com.au to reschedule.\",\n    \"sender\": \"<YOUR_SMS_SENDER_NUMBER>\"\n  }]\n}",
           "options": {}
         },
         "id": "node-sms-caller",
@@ -896,7 +896,7 @@
           },
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={\n  \"messages\": [{\n    \"to\": \"+61490762025\",\n    \"message\": \"NEW BOOKING: {{ $('Prep + format').first().json.name }} ({{ $('Prep + format').first().json.trade }}, {{ $('Prep + format').first().json.business_name }}, {{ $('Prep + format').first().json.suburb }}). {{ $('Prep + format').first().json.slot_human }}. Mobile: {{ $('Prep + format').first().json.caller_phone }}.\",\n    \"sender\": \"61485900155\"\n  }]\n}",
+          "jsonBody": "={\n  \"messages\": [{\n    \"to\": \"<YOUR_OWNER_MOBILE_E164>\",\n    \"message\": \"NEW BOOKING: {{ $('Prep + format').first().json.name }} ({{ $('Prep + format').first().json.trade }}, {{ $('Prep + format').first().json.business_name }}, {{ $('Prep + format').first().json.suburb }}). {{ $('Prep + format').first().json.slot_human }}. Mobile: {{ $('Prep + format').first().json.caller_phone }}.\",\n    \"sender\": \"<YOUR_SMS_SENDER_NUMBER>\"\n  }]\n}",
           "options": {}
         },
         "id": "node-sms-vyas",

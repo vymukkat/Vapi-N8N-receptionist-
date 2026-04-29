@@ -124,7 +124,7 @@ MOBILEMESSAGE_SENDER=CallCover
 # Google (handled via OAuth in n8n; no env vars needed)
 
 # Vyas
-VYAS_EMAIL=vyas.mukkati@gmail.com
+VYAS_EMAIL=<YOUR_GOOGLE_EMAIL>
 VYAS_MOBILE=+61_REPLACE_ME
 ```
 
@@ -496,7 +496,7 @@ These tasks set up n8n Cloud, credentials, and the 4 workflows.
 
 - [ ] **Step 1: Create account**
 
-Go to https://app.n8n.cloud and sign up with `vyas.mukkati@gmail.com`. Activate the 14-day Starter trial. Pick a workspace name like "callcover".
+Go to https://app.n8n.cloud and sign up with `<YOUR_GOOGLE_EMAIL>`. Activate the 14-day Starter trial. Pick a workspace name like "callcover".
 
 - [ ] **Step 2: Note the workspace URL**
 
@@ -919,7 +919,7 @@ return [{
 - Start: `{{ $json.slot_iso }}`
 - End: `{{ $json.slot_end_iso }}`
 - Conferencing: Google Meet
-- Attendees: `vyas.mukkati@gmail.com`
+- Attendees: `<YOUR_GOOGLE_EMAIL>`
 
 **Node 4: Google Sheets — Update Row**
 - Document: CallCover Ops
@@ -1176,7 +1176,7 @@ return tasks.map(t => ({ json: t }));
   "messages": [{
     "to": "={{ $json.caller_phone }}",
     "message": "=Reminder: your CallCover demo with Vyas is at {{ $json.slot_human }} (about 2 hours from now). Reply C to confirm, R to reschedule.",
-    "sender": "61485900155"
+    "sender": "<YOUR_SMS_SENDER_NUMBER>"
   }]
 }
 ```
